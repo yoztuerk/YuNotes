@@ -817,14 +817,7 @@ public sealed partial class HomePage : Page
 
     // ── Create / open notes ───────────────────────────────────────────────────
 
-    private static void TouchRecent(string path)
-    {
-        var recent = App.Services.Settings.Current.RecentDocuments;
-        recent.Remove(path);
-        recent.Insert(0, path);
-        if (recent.Count > 30) recent.RemoveRange(30, recent.Count - 30);
-        App.Services.Settings.Save();
-    }
+    private static void TouchRecent(string path) => App.Services.Settings.TouchRecent(path);
 
     private async Task NewNoteAsync()
     {

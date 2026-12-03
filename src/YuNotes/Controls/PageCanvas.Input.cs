@@ -104,6 +104,11 @@ public sealed partial class PageCanvas
                 if (!PointInSelectionBounds(tp) && HitTestHandles(tp, out _) == DragMode.None)
                     ClearSelection();
             }
+            else if (!Context.EditingSuspended && Context.LastSelectionArea is not null
+                     && !PointInSelectionArea(ToPageSpace(e)))
+            {
+                DismissSelectionArea();
+            }
             return;
         }
         // Editing suspended (e.g. during a save): reject pen/mouse drawing so the
@@ -230,6 +235,10 @@ public sealed partial class PageCanvas
             }
             ClearSelection();
         }
+        // An area that selected nothing (dashed outline over a PDF) is
+        // dismissed by a press anywhere, like a selection; the selection tools
+        // start a new one from here anyway.
+        else DismissSelectionArea();
 
         // With Select tool active, a single tap on an element selects it
         // (so the user can then drag/scale/rotate it via the handles).
@@ -517,5 +526,20 @@ public sealed partial class PageCanvas
             HideLaserDot();
         }
         catch (Exception ex) { App.LogError(ex, "ResetInputState"); }
+    }
+
+    // Whether a page-space point falls inside the remembered selection area
+    // (bounding box test; enough to tell a tap on the area from one beside it).
+    private bool PointInSelectionArea(System.Numerics.Vector2 p)
+    {
+        if (Context.LastSelectionArea is not { Count: >= 3 } poly
+            || !ReferenceEquals(Context.LastSelectionAreaPage, Page)) return false;
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach (var v in poly)
+        {
+            minX = MathF.Min(minX, v.X); minY = MathF.Min(minY, v.Y);
+            maxX = MathF.Max(maxX, v.X); maxY = MathF.Max(maxY, v.Y);
+        }
+        return p.X >= minX && p.X <= maxX && p.Y >= minY && p.Y <= maxY;
     }
 }

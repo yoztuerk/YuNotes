@@ -322,24 +322,79 @@ public sealed partial class PageCanvas
         }
     }
 
+    // Turns the whole selection about its center by the angle dragged on the
+    // rotate handle, like the drag ghost showed: ink points and free-form
+    // shape vertices move; images, text boxes and rectangle-like shapes keep
+    // their size, orbit the center and gain the angle on their own Rotation.
+    // With one element selected the centers coincide, so it just spins.
     private void ApplyRotate(Vector2 p)
     {
         var ang = Math.Atan2(p.Y - _dragStartCenter.Y, p.X - _dragStartCenter.X);
         var deltaDeg = (ang - _dragStartRotation) * 180.0 / Math.PI;
+        if (Math.Abs(deltaDeg) < 1e-4) return;
+        var c = _dragStartCenter;
+        var m = Matrix3x2.CreateRotation((float)(deltaDeg * Math.PI / 180.0), c);
+        Vector2 Turn(float x, float y) => Vector2.Transform(new Vector2(x, y), m);
+
+        foreach (var id in Context.SelectedStrokeIds)
+        {
+            var s = Page.Strokes.FirstOrDefault(z => z.Id == id);
+            if (s is null) continue;
+            for (int i = 0; i < s.Points.Count; i++)
+            {
+                var pt = s.Points[i];
+                var q = Turn(pt.X, pt.Y);
+                s.Points[i] = new InkPoint(q.X, q.Y, pt.Pressure);
+            }
+        }
+        foreach (var id in Context.SelectedShapeIds)
+        {
+            var sh = Page.Shapes.FirstOrDefault(z => z.Id == id);
+            if (sh is null) continue;
+            if (sh.Kind is ShapeKind.Rectangle or ShapeKind.Ellipse or ShapeKind.Tape)
+            {
+                // Drawn rotated about its own box center: move that center.
+                var oc = new Vector2((sh.X1 + sh.X2) * 0.5f, (sh.Y1 + sh.Y2) * 0.5f);
+                var d = Turn(oc.X, oc.Y) - oc;
+                sh.X1 += d.X; sh.Y1 += d.Y; sh.X2 += d.X; sh.Y2 += d.Y;
+                sh.Rotation = (float)NormalizeDeg(sh.Rotation + deltaDeg);
+            }
+            else
+            {
+                var a = Turn(sh.X1, sh.Y1); sh.X1 = a.X; sh.Y1 = a.Y;
+                var b = Turn(sh.X2, sh.Y2); sh.X2 = b.X; sh.Y2 = b.Y;
+                if (sh.Kind == ShapeKind.Triangle) { var t = Turn(sh.X3, sh.Y3); sh.X3 = t.X; sh.Y3 = t.Y; }
+            }
+        }
         foreach (var id in Context.SelectedImageIds)
         {
             var im = Page.Images.FirstOrDefault(z => z.Id == id);
             if (im is null) continue;
-            if (!_origImageRot.TryGetValue(id, out var orig)) orig = 0;
-            im.Rotation = orig + deltaDeg;
+            var oc = new Vector2((float)(im.X + im.Width * 0.5), (float)(im.Y + im.Height * 0.5));
+            var nc = Turn(oc.X, oc.Y);
+            im.X += nc.X - oc.X; im.Y += nc.Y - oc.Y;
+            if (!_origImageRot.TryGetValue(id, out var orig)) orig = im.Rotation;
+            im.Rotation = NormalizeDeg(orig + deltaDeg);
         }
         foreach (var id in Context.SelectedTextIds)
         {
             var t = Page.Texts.FirstOrDefault(z => z.Id == id);
             if (t is null) continue;
-            if (!_origTextRot.TryGetValue(id, out var orig)) orig = 0;
-            t.Rotation = orig + deltaDeg;
+            var oc = new Vector2((float)(t.X + t.Width * 0.5), (float)(t.Y + t.Height * 0.5));
+            var nc = Turn(oc.X, oc.Y);
+            t.X += nc.X - oc.X; t.Y += nc.Y - oc.Y;
+            if (!_origTextRot.TryGetValue(id, out var orig)) orig = t.Rotation;
+            t.Rotation = NormalizeDeg(orig + deltaDeg);
         }
+    }
+
+    // Keeps stored angles in (-180, 180] so repeated turns don't grow them.
+    private static double NormalizeDeg(double d)
+    {
+        d %= 360.0;
+        if (d > 180.0) d -= 360.0;
+        else if (d <= -180.0) d += 360.0;
+        return d;
     }
 
     // Renders the selected elements once into an overlay image and hides the

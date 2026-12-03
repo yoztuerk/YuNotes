@@ -53,6 +53,20 @@ public sealed class SettingsService
         Save();
     }
 
+    // Moves `path` to the front of the recently opened notes (what Home's
+    // "Continue where you left off" and the note list draw on). Paths compare
+    // case-insensitively, as Windows does, so one note never lists twice.
+    public void TouchRecent(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        var recent = Current.RecentDocuments;
+        if (recent.Count > 0 && string.Equals(recent[0], path, StringComparison.OrdinalIgnoreCase)) return;
+        recent.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, path);
+        if (recent.Count > 30) recent.RemoveRange(30, recent.Count - 30);
+        Save();
+    }
+
     public void Save()
     {
         var json = JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true });

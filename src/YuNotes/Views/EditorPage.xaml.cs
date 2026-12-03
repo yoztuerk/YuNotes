@@ -675,6 +675,10 @@ public sealed partial class EditorPage : Page
         var renderer = new PageRenderer(App.Services.Templates);
         Canvas.Bind(d, settings, renderer);
         App.Services.History.Switch(d);   // keeps this note's undo history across tab switches
+        // Every way into a note counts as opening it — Home's buttons used to be
+        // the only ones that did, so a PDF opened from Explorer (Downloads, say)
+        // or in a new tab never showed in recents or "Continue where you left off".
+        App.Services.Settings.TouchRecent(d.Info.FilePath);
         UpdateHistoryUi();
         RestoreLastPage();
         SyncActiveTabFromDoc();

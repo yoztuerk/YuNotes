@@ -262,10 +262,15 @@ public sealed partial class PageCanvas
     private bool TryRotateHandle(Bbox outer, out Vector2 pos)
     {
         pos = default;
-        // Only enable rotate when exactly one element is selected.
+        // Any selection can rotate as a group (ink included), except one
+        // holding axes or a grid: those are drawn upright from two corners
+        // and have no angle to turn to.
         var count = Context.SelectedStrokeIds.Count + Context.SelectedShapeIds.Count
                   + Context.SelectedTextIds.Count + Context.SelectedImageIds.Count;
-        if (count != 1) return false;
+        if (count == 0) return false;
+        foreach (var id in Context.SelectedShapeIds)
+            if (Page.Shapes.FirstOrDefault(z => z.Id == id) is { Kind: ShapeKind.Axes or ShapeKind.Grid })
+                return false;
         pos = new Vector2(outer.X + outer.W * 0.5f, outer.Y - RotateHandleOffset);
         return true;
     }
@@ -612,10 +617,29 @@ public sealed partial class PageCanvas
         Context.SelectedImageIds.Clear();
         Context.SelectionRect = null;
         Context.SelectionLasso = null;
+        // The rectangle/lasso the selection was drawn with goes too: left
+        // behind, it reappeared as the dashed "save as sticker" outline the
+        // moment the selection cleared, so clicking outside seemed to do nothing.
+        bool hadArea = ForgetSelectionArea();
         SyncMarqueeOverlay();
         // Only the old chrome region needs repainting — a full-page invalidate
         // here re-rendered everything on every outside-click.
         if (hadBbox) InvalidateSelectionRegion(oldBbox, 0);
-        if (hadSelection) Context.SelectionChanged?.Invoke();
+        if (hadSelection || hadArea) Context.SelectionChanged?.Invoke();
+    }
+
+    // Dismisses a drawn area that selected nothing (its dashed outline and
+    // "save as sticker" bar), for a press anywhere else.
+    private void DismissSelectionArea()
+    {
+        if (ForgetSelectionArea()) Context.SelectionChanged?.Invoke();
+    }
+
+    private bool ForgetSelectionArea()
+    {
+        if (Context.LastSelectionArea is null && Context.LastSelectionAreaPage is null) return false;
+        Context.LastSelectionArea = null;
+        Context.LastSelectionAreaPage = null;
+        return true;
     }
 }
