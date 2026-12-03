@@ -428,6 +428,13 @@ public sealed partial class EditorPage : Page
         // left — in particular after they picked "Don't save" in ConfirmLeaveAsync
         // (which intentionally leaves the in-memory doc dirty without persisting).
         _autosaveTimer?.Stop();
+
+        // This page instance is done (the frame makes a new one next time).
+        // Win2D controls aren't freed by the GC on their own, so free the
+        // pages, the side-by-side pane and the pen preview explicitly.
+        Canvas.ReleasePages();
+        RefCanvas.ReleasePages();
+        PenPreview.RemoveFromVisualTree();
     }
 
     // Records the page the user is currently viewing so reopening this document

@@ -138,6 +138,7 @@ public sealed partial class InkCanvasControl : UserControl
     public void Bind(Document doc, AppSettings settings, PageRenderer renderer)
     {
         Document = doc;
+        if (_renderer is not null && !ReferenceEquals(_renderer, renderer)) _renderer.ReleaseCache();
         _renderer = renderer;
         // Every tape strip starts covered when a note is opened.
         Context.RevealedTapeIds.Clear();
@@ -159,8 +160,21 @@ public sealed partial class InkCanvasControl : UserControl
         Rebuild();
     }
 
+    // Frees every page's native resources and empties the view. For leaving
+    // the editor; Rebuild does this itself before making new pages.
+    public void ReleasePages()
+    {
+        foreach (var pc in _pageCanvases) pc.Release();
+        _pageCanvases.Clear();
+        PagesPanel.Children.Clear();
+        _renderer?.ReleaseCache();
+    }
+
     public void Rebuild()
     {
+        // Old pages must be released explicitly: dropping them from the panel
+        // leaks their Win2D controls and bitmaps (see PageCanvas.Release).
+        foreach (var pc in _pageCanvases) pc.Release();
         PagesPanel.Children.Clear();
         _pageCanvases.Clear();
         _pullZone = null;

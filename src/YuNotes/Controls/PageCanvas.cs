@@ -303,6 +303,43 @@ public sealed partial class PageCanvas : ContentControl
         if (gen == _residencyGen && _resident) _canvas.Invalidate();
     }
 
+    // Frees everything this page holds natively, for a page leaving the editor
+    // for good (rebuild, tab switch, closing the editor). Win2D controls in a
+    // .NET app form a reference cycle with their event handlers that the GC
+    // can't break: without RemoveFromVisualTree the control, its GPU tiles and
+    // every bitmap reachable from this page are never freed. Each rebuild used
+    // to leak a whole document's worth (YuNotes reached 1.5 GB and starved the
+    // system of memory). The page can't be shown again after this.
+    public void Release()
+    {
+        _resident = false;
+        ++_residencyGen;
+        ReleaseImages();
+        _laserHoldTimer?.Stop();
+        _liveInk?.Clear();
+        _liveInk = null;
+        _canvas.RegionsInvalidated -= OnMainRegionsInvalidated;
+        _canvas.CreateResources -= OnCreateResources;
+        PrevPageCanvas = null;
+        NextPageCanvas = null;
+
+        // A rebuild can start inside one of this page's own handlers (an undo
+        // gesture, a drop onto another page) that still touches the controls
+        // after it returns, so they are torn down once the dispatcher is free.
+        var ruler = _rulerCanvas;
+        _rulerCanvas = null;
+        if (ruler is not null) ruler.Draw -= OnRulerCanvasDraw;
+        var canvas = _canvas;
+        void TearDown()
+        {
+            try { ruler?.RemoveFromVisualTree(); canvas.RemoveFromVisualTree(); }
+            catch (Exception ex) { App.LogError(ex, "Releasing page canvas"); }
+        }
+        if (DispatcherQueue is null
+            || !DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, TearDown))
+            TearDown();
+    }
+
     private void ReleaseImages()
     {
         ClearHiResBackground();

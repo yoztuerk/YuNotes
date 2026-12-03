@@ -123,6 +123,9 @@ public sealed partial class EditorPage
         RefPane.Visibility = Visibility.Collapsed;
         RefSplitter.Visibility = Visibility.Collapsed;
         ApplyReferenceWidths();
+        // The hidden pane would otherwise keep the whole reference note's
+        // pages (and their bitmaps) alive until the next one is opened.
+        RefCanvas.ReleasePages();
     }
 
     // Open the reference note for editing in its own tab (this one is saved

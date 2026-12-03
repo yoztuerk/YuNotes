@@ -47,6 +47,15 @@ public sealed class PageRenderer
     private readonly System.Collections.Generic.Dictionary<string, StrokeGeoEntry> _strokeGeoCache = new();
     private const int StrokeGeoCacheMax = 4096;
 
+    // Frees the baked stroke geometry (native, up to StrokeGeoCacheMax entries).
+    // Call when this renderer is replaced — a new note in the editor gets a new
+    // renderer, and the old cache would otherwise wait on finalizers.
+    public void ReleaseCache()
+    {
+        foreach (var e in _strokeGeoCache.Values) e.Geo.Dispose();
+        _strokeGeoCache.Clear();
+    }
+
     private static StrokeGeoStamp StampOf(Stroke s)
     {
         var first = s.Points[0];
