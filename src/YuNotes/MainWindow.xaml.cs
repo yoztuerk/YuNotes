@@ -190,9 +190,42 @@ public sealed partial class MainWindow : Window
             return;
         }
         var w = Active ?? new MainWindow();
-        if (w.RootFrame.Content is EditorPage editor) _ = editor.OpenInNewTabAsync(path);
-        else w.NavigateTo<EditorPage>(new EditorTabRequest(path), new SuppressNavigationTransitionInfo());
-        w.BringToFront();
+        if (PdfImport.IsOutsideNotes(path)) { _ = w.ImportThenOpenAsync(path); return; }
+        w.OpenInThisWindow(path);
+    }
+
+    private void OpenInThisWindow(string path)
+    {
+        if (RootFrame.Content is EditorPage editor) _ = editor.OpenInNewTabAsync(path);
+        else NavigateTo<EditorPage>(new EditorTabRequest(path), new SuppressNavigationTransitionInfo());
+        BringToFront();
+    }
+
+    // A PDF opened from File Explorer that lives outside the notes folder (Downloads…):
+    // ask whether to move it in or import a copy, like Import PDF does, so it doesn't
+    // end up as "No folder". If the dialog can't be shown (another one is open), the
+    // file just opens where it is.
+    private async System.Threading.Tasks.Task ImportThenOpenAsync(string path)
+    {
+        BringToFront();
+        try
+        {
+            if (RootGrid.XamlRoot is null)
+            {
+                var loaded = new System.Threading.Tasks.TaskCompletionSource();
+                RoutedEventHandler h = null!;
+                h = (_, __) => { RootGrid.Loaded -= h; loaded.TrySetResult(); };
+                RootGrid.Loaded += h;
+                if (RootGrid.XamlRoot is null) await loaded.Task;
+            }
+            var imported = await PdfImport.AskAndImportAsync(
+                path, App.Services.Settings.Current.DocumentsFolder, RootGrid.XamlRoot!);
+            if (imported is null) return;
+            path = imported;
+        }
+        catch (Exception ex) { App.LogError(ex, "Import PDF from Explorer"); }
+        App.Services.Settings.TouchRecent(path);
+        OpenInThisWindow(path);
     }
 
     // Brings this window forward and shows the tab holding `path`.
