@@ -519,15 +519,22 @@ public sealed partial class HomePage
         }
 
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 300 };
+        var folderInfos = App.Services.Settings.Current.Folders;
         foreach (var (dir, depth) in allFolders)
         {
-            var indent = depth > 0 ? new string(' ', depth * 3) : "";
-            var sp     = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                                          Padding = new Thickness(0, 4, 0, 4) };
-            if (depth > 0)
-                sp.Children.Add(new TextBlock { Text = indent,
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), FontSize = 11 });
-            sp.Children.Add(new FontIcon { Glyph = "", FontSize = 15, FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["MaterialIconsFamily"] });
+            // Indent by depth with a real margin (a spaces-only TextBlock collapses to
+            // nothing, which made every subfolder level look the same).
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                                      Padding = new Thickness(0, 4, 0, 4),
+                                      Margin  = new Thickness(depth * 22, 0, 0, 0) };
+            var info = folderInfos.FirstOrDefault(f =>
+                string.Equals(f.Path, dir, StringComparison.OrdinalIgnoreCase));
+            sp.Children.Add(new FontIcon
+            {
+                Glyph = "", FontSize = 15,
+                FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["MaterialIconsFamily"],
+                Foreground = new SolidColorBrush(FolderColors.Parse(info?.Color))
+            });
             sp.Children.Add(new TextBlock { Text = Path.GetFileName(dir),
                                             VerticalAlignment = VerticalAlignment.Center });
             list.Items.Add(new ListViewItem { Content = sp, Tag = dir });

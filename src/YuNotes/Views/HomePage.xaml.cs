@@ -979,8 +979,32 @@ public sealed partial class HomePage : Page
             picker, WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Of(this)));
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
-        TouchRecent(file.Path);
-        OpenPath(file.Path);
+
+        // Copy the PDF into the folder being viewed (or the notes root) so it belongs to
+        // that folder for good. Opening it in place left it outside the notes folder,
+        // where it showed up as "No folder" after a restart.
+        var folder = (_activeSection == NavSection.Folders && _selectedFolderPath is not null)
+            ? _selectedFolderPath
+            : App.Services.Settings.Current.DocumentsFolder;
+        var path = file.Path;
+        var alreadyInside = string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase);
+        if (!alreadyInside)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var dest = UniquePath(folder, Path.GetFileNameWithoutExtension(path), ".pdf");
+                await Task.Run(() => File.Copy(path, dest));
+                path = dest;
+            }
+            catch (Exception ex)
+            {
+                await ShowDialogAsync("Could not import PDF", ex.Message);
+                return;
+            }
+        }
+        TouchRecent(path);
+        OpenPath(path);
     }
 
     // Navigates immediately; EditorPage opens the document on a background
