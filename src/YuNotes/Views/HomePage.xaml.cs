@@ -112,7 +112,22 @@ public sealed partial class HomePage : Page
         public string TagsText => string.Join("  ", Tags.Select(t => "#" + t));
         public Microsoft.UI.Xaml.Visibility TagsVisibility =>
             Tags.Count > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-        public string FolderDisplay => string.IsNullOrEmpty(FolderName) ? "No folder" : FolderName;
+        public string FolderDisplay => string.IsNullOrEmpty(FolderName) ? "No folder" : ShortFolderPath(FolderName);
+        public string FolderTooltip => string.IsNullOrEmpty(FolderName) ? "No folder" : FolderName;
+
+        // Fits a nested folder path in the small chip by dropping middle folders first,
+        // keeping the innermost one (where the note actually is) readable:
+        // "Theorotical Infk / Exams / Endterms" → "Theorotical Infk / … / Endterms" → "… / Endterms".
+        private static string ShortFolderPath(string path)
+        {
+            const int fits = 24;   // characters that fit the chip at 11px
+            if (path.Length <= fits) return path;
+            var parts = path.Split(" / ");
+            if (parts.Length < 2) return path;   // single long name: the TextBlock trims it
+            var firstLast = $"{parts[0]} / … / {parts[^1]}";
+            if (parts.Length > 2 && firstLast.Length <= fits) return firstLast;
+            return $"… / {parts[^1]}";
+        }
         public string FolderGlyph => string.IsNullOrEmpty(FolderName) ? "" : "";
         public Brush FolderChipBrush => string.IsNullOrEmpty(FolderName)
             ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
