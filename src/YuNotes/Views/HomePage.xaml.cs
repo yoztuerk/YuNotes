@@ -980,7 +980,7 @@ public sealed partial class HomePage : Page
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
 
-        // Copy the PDF into the folder being viewed (or the notes root) so it belongs to
+        // Bring the PDF into the folder being viewed (or the notes root) so it belongs to
         // that folder for good. Opening it in place left it outside the notes folder,
         // where it showed up as "No folder" after a restart.
         var folder = (_activeSection == NavSection.Folders && _selectedFolderPath is not null)
@@ -990,11 +990,43 @@ public sealed partial class HomePage : Page
         var alreadyInside = string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase);
         if (!alreadyInside)
         {
+            // Move or copy? Moving keeps Downloads tidy; copying leaves the original untouched.
+            var folderName = string.Equals(folder, App.Services.Settings.Current.DocumentsFolder, StringComparison.OrdinalIgnoreCase)
+                ? "YuNotes" : Path.GetFileName(folder);
+            var ask = new ContentDialog
+            {
+                Title   = "Import PDF",
+                Content = new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = $"Move \"{Path.GetFileName(path)}\" into {folderName}, or keep the original " +
+                           $"where it is and import a copy?\n\nNotes you write go into the imported file only."
+                },
+                PrimaryButtonText   = "Move",
+                SecondaryButtonText = "Copy",
+                CloseButtonText     = "Cancel",
+                DefaultButton       = ContentDialogButton.Primary,
+                XamlRoot            = this.XamlRoot
+            };
+            var choice = await ask.ShowAsync();
+            if (choice == ContentDialogResult.None) return;
+            bool move = choice == ContentDialogResult.Primary;
+
             try
             {
                 Directory.CreateDirectory(folder);
                 var dest = UniquePath(folder, Path.GetFileNameWithoutExtension(path), ".pdf");
-                await Task.Run(() => File.Copy(path, dest));
+                var src  = path;
+                if (move)
+                {
+                    await Task.Run(() => File.Move(src, dest));
+                    Services.NoteTags.MovePath(src, dest);
+                    App.Services.Settings.Current.RecentDocuments.Remove(src);
+                }
+                else
+                {
+                    await Task.Run(() => File.Copy(src, dest));
+                }
                 path = dest;
             }
             catch (Exception ex)
