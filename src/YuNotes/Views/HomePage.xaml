@@ -165,8 +165,9 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10"
-                                                Margin="-26,0,0,0">
+                                    <!-- No negative margin: it pulled the icon into the expand
+                                         arrow's slot, so the arrow drew inside parent folders' icons. -->
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
                                         <FontIcon Glyph="{Binding Content.Glyph}" FontSize="18"
                                                   FontFamily="{StaticResource MaterialIconsFamily}"
                                                   Foreground="{Binding Content.ColorBrush}" />
