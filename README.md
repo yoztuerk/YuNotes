@@ -1,41 +1,55 @@
 <div align="center">
 
-# ✒️ YuNotes
+<img src="docs/images/icon.png" alt="YuNotes icon" width="96">
 
-**A Windows digital notebook with low-latency pen inking, PDF import/export,<br>and a clean Notability-style UI — built with WinUI 3 and Win2D.**
+# YuNotes
 
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
-![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)
-![WinUI](https://img.shields.io/badge/WinUI-3-0078D4?logo=microsoft&logoColor=white)
+**Free handwritten notes and PDF annotation app for Windows 10 and 11.**<br>
+Write with your pen, mark up lecture slides, search your own handwriting<br>and turn notes into flashcards. No account, no ads, no subscription.
 
-**[⬇️ Download](#-download)  ·  [✨ Features](#-features)  ·  [🛠️ Build](#-build-from-source)**
+[![Latest release](https://img.shields.io/github/v/release/yoztuerk/YuNotes?label=release&color=5b6bff)](https://github.com/yoztuerk/YuNotes/releases/latest)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-555)](LICENSE)
 
-</div>
+[<img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download YuNotes from the Microsoft Store" width="200">](https://apps.microsoft.com/detail/9MZZ8X385HB0)
 
----
-
-## ⬇️ Download
-
-<div align="center">
-
-[<img src="https://crushee.app/assets/img/ms-store.svg" alt="Get it from the Microsoft Store" width="150">](https://apps.microsoft.com/detail/9MZZ8X385HB0)
-
-[![Download from GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292e?logo=github&logoColor=white&style=for-the-badge)](../../releases)
+**[Website](https://yoztuerk.github.io/YuNotes/) · [Download](#download) · [Features](#features) · [FAQ](#faq) · [Build](#build-from-source)**
 
 </div>
 
-- 🏬 **[Microsoft Store](https://apps.microsoft.com/detail/9MZZ8X385HB0)** — recommended: one-click install, signed by Microsoft, automatic updates.
-- 📦 **[GitHub Releases](../../releases)** — the latest build of `main`, published automatically on every push. Download `YuNotes.cer`, install it once to *Local Machine → Trusted People*, then open the `.msix`. From then on YuNotes updates itself: it checks for a new release at startup and installs it when you close the app (turn this off in **Settings → Updates**).
+![YuNotes on Windows with a PDF assignment open and the floating pen toolbar](docs/images/yunotes-editor.webp)
 
-> 💻 Requires **Windows 10 1809 (build 17763)** or later. Windows 11 recommended.
+## Why YuNotes?
 
----
+Looking for something like Goodnotes or Notability on a Windows laptop or tablet? YuNotes is a native Windows app built around the pen, not a website in a window.
 
-![Home screen](https://i.imgur.com/Z27quaE.png)
+- ✍️ **Ink that keeps up.** Pressure-sensitive, low-latency pen strokes with palm rejection.
+- 📄 **Write on PDFs.** Import slides or worksheets, write anywhere, and export a clean PDF. Your ink stays editable.
+- 🔎 **Search your handwriting.** Find a word in one note or in all of them, including PDF text.
+- 🧠 **Study from your notes.** Cover answers with tape, then quiz yourself or flip through flashcards.
+- 🔤 **Handwriting to text.** Lasso your writing and turn it into typed text.
+- 🔒 **Your notes stay yours.** They are files on your own PC. No account and no tracking.
 
-## ✨ Features
+## Download
 
-**✍️ Inking**
+| | Best for | How |
+|---|---|---|
+| **[Microsoft Store](https://apps.microsoft.com/detail/9MZZ8X385HB0)** (recommended) | Most people | One click, signed by Microsoft, updated by the Store |
+| **[GitHub Releases](https://github.com/yoztuerk/YuNotes/releases/latest)** | Getting new versions first | Download `YuNotes.cer` and install it once to *Local Machine → Trusted People*, then open the `.msix`. After that YuNotes updates itself |
+
+Needs 64-bit **Windows 10 1809 (build 17763)** or newer.
+
+⭐ **If YuNotes is useful to you, a star helps other people find it.** Found a bug or missing something? [Open an issue](https://github.com/yoztuerk/YuNotes/issues/new).
+
+## Features
+
+![YuNotes home screen with notebooks, PDFs and folders](docs/images/yunotes-home.webp)
+
+Click a group to see everything in it.
+
+<details>
+<summary><b>✍️ Inking</b>: pen, highlighter, shapes, ruler, tape</summary>
+
 - Pen, highlighter and eraser: erase whole strokes or only what you touch, with a preview of what will be erased
 - Pressure-sensitive ink with an adjustable pressure curve and line smoothing
 - Pen favorites: save pen color/width combos and switch with **Ctrl+1–5**
@@ -46,7 +60,11 @@
 - Study mode for taped notes (**Study** in the title bar, or **F6**): a quiz that goes through the tape strips one at a time right on the page (**Space** shows the answer, **1** Again, **2** Got it), or flashcards made from the strips. Strips you miss get a red dot and come first next time
 - Pen button bindings: map barrel, eraser tip and top button to any tool
 
-**🎯 Selection & editing**
+</details>
+
+<details>
+<summary><b>🎯 Selection &amp; editing</b>: lasso, handwriting to text, stickers</summary>
+
 - Lasso and rectangle select; move, resize, rotate (drag the round handle, **Shift** for 15° steps), duplicate, recolor and change line width of the selection
 - Type text or paste images straight onto the page
 - Convert handwriting to text: lasso it, check what was read, then swap the ink for a text box or copy the text
@@ -54,7 +72,11 @@
 - Screenshot tool: capture a region and copy, save or insert it into the page
 - Undo and redo for ink, page changes and templates
 
-**📄 Documents**
+</details>
+
+<details>
+<summary><b>📄 Documents</b>: PDF import and export, templates, backup</summary>
+
 - Import PDFs as note backgrounds, select and copy their text, and add pages from other PDFs
 - Export to PDF (ink as vectors, text boxes as real selectable text) or PNG, for all pages or a page range
 - Share a note as a PDF or as images through the Windows share window (Mail, Teams, Nearby sharing, …)
@@ -69,13 +91,21 @@
 - Backup and restore (**Settings → Storage**): everything in one `.zip` (notes, folders, tags, pins, stickers, templates and optionally settings). Restoring never overwrites: notes you have are skipped, changed ones come back as a copy
 - `.yunote` files are SQLite, so every stroke stays editable after you close and reopen
 
-**🔎 Finding things**
+</details>
+
+<details>
+<summary><b>🔎 Finding things</b>: handwriting search, tags, smart folders</summary>
+
 - Find in note (**Ctrl+F**) searches your handwriting, PDF text and text boxes
 - Search from Home looks inside every note, not just titles
 - Tags: tag notes from Home, filter by tag across folders from the sidebar, or search `#tag`
 - Smart folders: saved searches such as "tagged #exam, edited in the last 7 days" that gather matching notes from every folder
 
-**🗂️ Organizing**
+</details>
+
+<details>
+<summary><b>🗂️ Organizing</b>: folders, tabs, side by side</summary>
+
 - Home screen with folders (with colors), pinned notes, a "continue where you left off" row, and sorting by date, name or folder
 - Trash and Archive, with restore
 - Select several notes (**Select**, **Ctrl+A**, **Shift+click** for a range) to move, tag, pin, archive, trash or export copies of them all at once
@@ -83,10 +113,18 @@
 - Windows like a browser: drag tabs to reorder them, drag one out into its own window or onto another window's tabs, or right-click a tab to move it. Opening a note from File Explorer adds a tab to the YuNotes that's already open instead of starting a second copy
 - Side by side: open a second note read-only next to the one you're editing
 
-**🎤 Presenting**
+</details>
+
+<details>
+<summary><b>🎤 Presenting</b>: full screen with laser pointer</summary>
+
 - Presentation mode (**F5**): full screen, page fitted to the screen, laser pointer ready; arrow keys step pages and **Esc** exits
 
-**🖐️ Input & look**
+</details>
+
+<details>
+<summary><b>🖐️ Input &amp; look</b>: palm rejection, zoom, themes</summary>
+
 - Configurable palm rejection; touch pans and zooms, your hand never draws
 - Pinch-to-zoom and an optional zoom slider
 - Zoom menu in the title bar: fit width (**Ctrl+9**), fit page (**Ctrl+8**), 100% (**Ctrl+0**), zoom in/out (**Ctrl+=** / **Ctrl+-**), and a zoom lock so pinching never changes it by accident
@@ -96,10 +134,28 @@
 - Works with screen readers (every button is named) and follows Windows contrast themes
 - Automatic updates for GitHub installs (can be turned off in Settings)
 
-![Editor](https://i.imgur.com/pRc8cRL.png)
+</details>
+
+## FAQ
+
+**Is YuNotes free?**
+Yes, with no ads, subscription or account. The source code is public under the [PolyForm Noncommercial license](LICENSE), which covers personal, school and other noncommercial use.
+
+**Can it open Goodnotes or Notability files?**
+No. Export your notes to PDF there, then import the PDFs. YuNotes is an independent project and not connected to either app.
+
+**Do I need a pen?**
+No, a mouse and keyboard work too. A pen feels best, because YuNotes uses its pressure, eraser and buttons.
+
+**Do my notes sync?**
+YuNotes has no sync of its own. Notes are files in `Documents\YuNotes`, and you can back everything up to one `.zip`.
+
+**Does it run on Mac, iPad or Android?**
+No, only on Windows.
+
 ---
 
-## 🛠️ Build from source
+## Build from source
 
 ### 📋 Prerequisites
 
@@ -162,8 +218,6 @@ src/YuNotes/
 tests/YuNotes.Tests/   xUnit tests (dotnet test)
 ```
 
-<div align="center">
+## License
 
-Made with ✒️ &amp; Win2D · Built for Windows 10 &amp; 11
-
-</div>
+[PolyForm Noncommercial 1.0.0](LICENSE): free to use, change and share for noncommercial purposes.
