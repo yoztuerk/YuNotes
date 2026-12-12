@@ -30,6 +30,7 @@
   "image": "https://yoztuerk.github.io/YuNotes/images/icon.png",
   "screenshot": [
    "https://yoztuerk.github.io/YuNotes/images/yunotes-editor.webp",
+   "https://yoztuerk.github.io/YuNotes/images/yunotes-pdf.webp",
    "https://yoztuerk.github.io/YuNotes/images/yunotes-home.webp"
   ],
   "downloadUrl": "https://apps.microsoft.com/detail/9MZZ8X385HB0",
@@ -218,15 +219,6 @@
     border-radius: 15px; overflow: hidden; border: 1px solid var(--line);
     background: var(--sheet); box-shadow: var(--shadow);
   }
-  .titlebar {
-    height: 38px; display: flex; align-items: center; justify-content: space-between;
-    padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--paper);
-  }
-  .tb-left { display: flex; align-items: center; gap: 9px; font-size: .82rem; color: var(--ink-soft); min-width: 0; }
-  .tb-left img { width: 16px; height: 16px; border-radius: 4px; flex: none; }
-  .tb-left span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tb-right { display: flex; gap: 17px; color: var(--ink-faint); flex: none; }
-  .tb-right svg { width: 12px; height: 12px; display: block; }
   .window .screen { display: block; width: 100%; height: auto; }
   .shot figcaption { text-align: center; color: var(--ink-faint); font-size: .9rem; margin-top: 15px; }
   .shot figcaption b { color: var(--ink-soft); font-weight: 600; }
@@ -365,32 +357,23 @@
 
         <figure class="shot" style="margin-top:34px">
           <div class="window">
-            <div class="titlebar">
-              <span class="tb-left"><img src="images/icon.png" alt=""><span>YuNotes &mdash; Lecture notes.yunote</span></span>
-              <span class="tb-right">
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg>
-                <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg>
-              </span>
-            </div>
-            <img class="screen" src="images/yunotes-editor.webp" width="1760" height="1071" alt="YuNotes on Windows: a PDF assignment open in the editor, with the floating pen toolbar on the left">
+            <img class="screen" src="images/yunotes-editor.webp" width="1742" height="1089" alt="YuNotes on Windows with colourful handwritten maths notes, highlights, a drawn graph and the floating pen toolbar">
           </div>
-          <figcaption><b>The editor.</b> Write, highlight, and mark up any page with the floating tool palette.</figcaption>
+          <figcaption><b>Handwritten notes.</b> Write, highlight and draw with the floating tool palette.</figcaption>
         </figure>
 
         <figure class="shot secondary">
           <div class="window">
-            <div class="titlebar">
-              <span class="tb-left"><img src="images/icon.png" alt=""><span>YuNotes</span></span>
-              <span class="tb-right">
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg>
-                <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg>
-              </span>
-            </div>
-            <img class="screen" src="images/yunotes-home.webp" width="1760" height="1071" loading="lazy" alt="YuNotes home screen with notebooks, PDFs and folders">
+            <img class="screen" src="images/yunotes-pdf.webp" width="1742" height="1089" loading="lazy" alt="A PDF biology worksheet in YuNotes with handwritten labels, answers and highlighted text">
           </div>
-          <figcaption><b>The home screen.</b> Your recent notebooks, newest first.</figcaption>
+          <figcaption><b>PDF annotation.</b> Label diagrams, highlight text and write your answers on the page.</figcaption>
+        </figure>
+
+        <figure class="shot secondary">
+          <div class="window">
+            <img class="screen" src="images/yunotes-home.webp" width="1342" height="849" loading="lazy" alt="YuNotes home screen with handwritten notes, folders, tags and a search box for notes and handwriting">
+          </div>
+          <figcaption><b>The home screen.</b> Folders, tags and search across all your notes.</figcaption>
         </figure>
       </section>
 

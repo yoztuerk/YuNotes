@@ -17,7 +17,7 @@ Write with your pen, mark up lecture slides, search your own handwriting<br>and 
 
 </div>
 
-![YuNotes on Windows with a PDF assignment open and the floating pen toolbar](docs/images/yunotes-editor.webp)
+![YuNotes on Windows with colourful handwritten maths notes, highlights, a drawn graph and the floating pen toolbar](docs/images/yunotes-editor.webp)
 
 ## Why YuNotes?
 
@@ -43,7 +43,9 @@ Needs 64-bit **Windows 10 1809 (build 17763)** or newer.
 
 ## Features
 
-![YuNotes home screen with notebooks, PDFs and folders](docs/images/yunotes-home.webp)
+| Write on PDFs | Find everything again |
+|---|---|
+| ![A PDF biology worksheet in YuNotes with handwritten labels, answers and highlighted text](docs/images/yunotes-pdf.webp) | ![YuNotes home screen with handwritten notes, folders, tags and a search box for notes and handwriting](docs/images/yunotes-home.webp) |
 
 Click a group to see everything in it.
 
