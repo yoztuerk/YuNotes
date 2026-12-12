@@ -152,9 +152,11 @@ that can only be done once you have a Partner Center account:
 Store installs only update after a new version is submitted to the Store. The
 **Publish to Microsoft Store** workflow (`.github/workflows/store.yml`) does that
 for the newest GitHub release: **Actions → Publish to Microsoft Store → Run
-workflow**. Leave the draft box ticked to check and submit it yourself in Partner
-Center; untick it to submit straight away. Either way it replaces a draft that is
-already open there.
+workflow**, with **Test only** unticked. That submits the update for certification.
+
+With **Test only** ticked it signs in and uploads but submits nothing. Don't submit
+the draft this leaves in Partner Center: it still holds the old package. Run the
+workflow again with the box unticked instead, which replaces the draft.
 
 The secrets it needs are listed at the top of the workflow file. The client
 secret expires; when sign-in starts failing, make a new one in Microsoft Entra

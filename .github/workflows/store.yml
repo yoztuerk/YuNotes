@@ -8,6 +8,11 @@
 # It builds the newest v* tag, so the Store gets the same code and version
 # number as GitHub. Store listing text and screenshots are left as they are.
 #
+# To publish, untick "test only". A test run uploads the package but Partner
+# Center only swaps it in when the submission is committed through the API, which
+# the test run skips. So its draft still shows the OLD package: don't submit that
+# draft by hand, just run this again with "test only" unticked.
+#
 # Repository secrets (Partner Center / Microsoft Entra):
 #   AZURE_AD_TENANT_ID               Entra directory (tenant) ID
 #   AZURE_AD_APPLICATION_CLIENT_ID   ID of the Entra app registration, which has
@@ -21,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       draft:
-        description: 'Only prepare a draft in Partner Center (I submit it myself)'
+        description: 'Test only: upload, but do not submit to the Store'
         type: boolean
         default: true
 
