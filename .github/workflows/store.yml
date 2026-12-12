@@ -1,0 +1,110 @@
+# Sends the newest GitHub release to the Microsoft Store.
+#
+# Store installs don't use the in-app updater (Services/UpdateService.cs): the
+# Store updates them, but only once a new version has been submitted and passed
+# certification. Run this by hand when a release is worth sending:
+#   Actions > Publish to Microsoft Store > Run workflow
+#
+# It builds the newest v* tag, so the Store gets the same code and version
+# number as GitHub. Store listing text and screenshots are left as they are.
+#
+# Repository secrets (Partner Center / Microsoft Entra):
+#   AZURE_AD_TENANT_ID               Entra directory (tenant) ID
+#   AZURE_AD_APPLICATION_CLIENT_ID   ID of the Entra app registration, which has
+#                                    the Manager role in Partner Center
+#   AZURE_AD_APPLICATION_SECRET      its client secret; it expires, so renew it
+#   SELLER_ID                        Partner Center > Account settings > Legal info
+
+name: Publish to Microsoft Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Only prepare a draft in Partner Center (I submit it myself)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Partner Center allows one open submission per app.
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+env:
+  STORE_ID: 9MZZ8X385HB0
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Check the secrets are set
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+        run: |
+          $missing = 'TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SELLER_ID' |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { throw "Not set: $($missing -join ', '). See the comment at the top of store.yml." }
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, to find the newest release
+
+      - name: Switch to the newest release
+        id: ver
+        shell: pwsh
+        run: |
+          $latest = git tag --list 'v*' | ForEach-Object {
+              $v = $null
+              if ([version]::TryParse($_.TrimStart('v'), [ref]$v)) { $v }
+          } | Sort-Object -Descending | Select-Object -First 1
+          if (-not $latest) { throw "No v* release tag found." }
+          git checkout --quiet "v$latest"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Building v$latest for the Store"
+          "version=$latest" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build the Store package
+        id: build
+        shell: pwsh
+        run: |
+          ./packaging/build-store.ps1 -Version '${{ steps.ver.outputs.version }}'
+          $upload = Get-ChildItem packaging/store-output -Recurse -Filter *.msixupload | Select-Object -First 1
+          "upload=$($upload.FullName)" >> $env:GITHUB_OUTPUT
+
+      # Pinned to a commit (v1.4) because the next steps hand it credentials.
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0
+
+      - name: Sign in to Partner Center
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID `
+            --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+          exit $LASTEXITCODE
+
+      # Replaces any draft that is already open in Partner Center.
+      - name: Send to the Store
+        shell: pwsh
+        env:
+          UPLOAD: ${{ steps.build.outputs.upload }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          $options = @('--appId', $env:STORE_ID, '--replacePackages', '--uploadTimeout', '900')
+          if ($env:DRAFT -eq 'true') { $options += '--noCommit' }
+          msstore publish $env:UPLOAD @options
+          exit $LASTEXITCODE

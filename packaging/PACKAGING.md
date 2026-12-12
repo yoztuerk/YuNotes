@@ -144,3 +144,18 @@ that can only be done once you have a Partner Center account:
   the dependency automatically). Trade-off: smaller download vs. self-sufficient.
 - **Version**: bump `Package.appxmanifest` `Identity/@Version` for each Store
   submission. The 4th digit (revision) must stay `0` for the Store.
+
+---
+
+## Send an update to the Store from GitHub
+
+Store installs only update after a new version is submitted to the Store. The
+**Publish to Microsoft Store** workflow (`.github/workflows/store.yml`) does that
+for the newest GitHub release: **Actions → Publish to Microsoft Store → Run
+workflow**. Leave the draft box ticked to check and submit it yourself in Partner
+Center; untick it to submit straight away. Either way it replaces a draft that is
+already open there.
+
+The secrets it needs are listed at the top of the workflow file. The client
+secret expires; when sign-in starts failing, make a new one in Microsoft Entra
+and replace `AZURE_AD_APPLICATION_SECRET`.

@@ -30,6 +30,10 @@
 .PARAMETER Platform
   Target platform (default x64 - matches the project's single supported arch).
 
+.PARAMETER Version
+  Package version, e.g. 1.1.54.0. Default: YuNotesVersion in
+  Directory.Build.props. The Store workflow passes the newest release's version.
+
 .NOTES
   Close a running YuNotes of the same Configuration first, or the build can't
   overwrite its files. Run the Windows App Certification Kit (WACK) against the
@@ -40,7 +44,8 @@
 param(
     [switch]$FrameworkDependent,
     [string]$Configuration = "Release",
-    [string]$Platform      = "x64"
+    [string]$Platform      = "x64",
+    [string]$Version       = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -55,11 +60,14 @@ $outDir = Join-Path $PSScriptRoot "store-output"
 # Read identity from the manifest purely for logging / sanity.
 $manifest  = Join-Path $repo "src\YuNotes\Package.appxmanifest"
 [xml]$mx   = Get-Content $manifest -Raw
-$version   = $mx.Package.Identity.Version
+if (-not $Version) {
+    [xml]$props = Get-Content (Join-Path $repo "Directory.Build.props") -Raw
+    $Version    = ($props.Project.PropertyGroup.YuNotesVersion | Where-Object { $_ }) -as [string]
+}
 $pkgName   = $mx.Package.Identity.Name
 $publisher = $mx.Package.Identity.Publisher
 
-Write-Host "Store build for $pkgName $version ($Platform)" -ForegroundColor Cyan
+Write-Host "Store build for $pkgName $Version ($Platform)" -ForegroundColor Cyan
 Write-Host "  Publisher:      $publisher"
 Write-Host "  Self-contained: $selfContained (runtime bundled = $selfContained)"
 if (-not $selfContained) {
@@ -83,6 +91,7 @@ Write-Host "Building .msixupload ($Configuration | $Platform)..." -ForegroundCol
 & dotnet build $proj `
     -c $Configuration `
     -p:Platform=$Platform `
+    -p:YuNotesVersion=$Version `
     -p:GenerateAppxPackageOnBuild=true `
     -p:AppxPackageSigningEnabled=false `
     -p:UapAppxPackageBuildMode=StoreUpload `
