@@ -47,7 +47,7 @@
 - Pen button bindings: map barrel, eraser tip and top button to any tool
 
 **🎯 Selection & editing**
-- Lasso and rectangle select; move, resize, rotate, duplicate, recolor and change line width of the selection
+- Lasso and rectangle select; move, resize, rotate (drag the round handle, **Shift** for 15° steps), duplicate, recolor and change line width of the selection
 - Type text or paste images straight onto the page
 - Convert handwriting to text: lasso it, check what was read, then swap the ink for a text box or copy the text
 - Stickers: save a lasso selection (a diagram, a stamp, a signature), optionally with the PDF behind it, or just a piece of a PDF, and drop a copy into any note
@@ -63,6 +63,7 @@
 - Default template per folder: new notes in that folder start with it
 - Widen a page to the left or right (it snaps to match neighbouring widened pages), or keep scrolling past the end to add a page
 - Make room to write: with the Page size tool, drag down inside a page to open blank space at that line (the PDF below moves down with it, e.g. between two exercises), or drag up to close it again. Saved and exported PDFs keep the space, and the PDF text stays selectable
+- Go to page: click the page number in the title bar (or press **Ctrl+G**), type a number and press Enter
 - Page sorter: reorder, delete and jump between pages; bookmark pages
 - Autosave and version history: preview an earlier version next to the note, then restore it if you want
 - Backup and restore (**Settings → Storage**): everything in one `.zip` (notes, folders, tags, pins, stickers, templates and optionally settings). Restoring never overwrites: notes you have are skipped, changed ones come back as a copy

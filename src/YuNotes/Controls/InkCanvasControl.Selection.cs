@@ -20,7 +20,7 @@ public sealed partial class InkCanvasControl
          Context.SelectedImageIds.Count + Context.SelectedShapeIds.Count) > 0;
 
     /// <summary>
-    /// Bounding box of the current selection expressed in the coordinate space of
+    /// Bounding box of the current selection, handles included, expressed in the coordinate space of
     /// <paramref name="relativeTo"/> (e.g. the editor's root grid), with page zoom
     /// and scroll folded in so it maps to where the selection sits on screen.
     /// Returns false when nothing is selected.
@@ -29,7 +29,7 @@ public sealed partial class InkCanvasControl
     {
         bounds = default;
         var pc = ActivePageCanvas;
-        if (pc is null || !pc.SelectionBbox(out var b)) return false;
+        if (pc is null || !pc.SelectionChromeBbox(out var b)) return false;
         try
         {
             var t = pc.TransformToVisual(relativeTo);

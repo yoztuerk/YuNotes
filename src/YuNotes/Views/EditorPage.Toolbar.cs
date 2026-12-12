@@ -713,7 +713,8 @@ public sealed partial class EditorPage
 
     // Float the Duplicate/Delete/Clear bar just above the selected content (like the
     // screenshot action bar), centred over it and flipping below when there's no room
-    // above. Re-run whenever the selection moves or the view scrolls/zooms.
+    // above. The bounds include the handles, so the bar never covers the rotate
+    // handle. Re-run whenever the selection moves or the view scrolls/zooms.
     private void PositionSelectionActions()
     {
         if (!Canvas.TryGetSelectionScreenBounds(RootGrid, out var sel)) return;
@@ -722,7 +723,7 @@ public sealed partial class EditorPage
         double bw = SelectionActions.ActualWidth, bh = SelectionActions.ActualHeight;
         if (bw <= 0 || bh <= 0) return;
 
-        const double gap = 10, edge = 8;
+        const double gap = 6, edge = 8;
 
         // Visible canvas area within RootGrid: row 1 / column 1, i.e. the InkCanvasControl.
         double areaLeft   = ColLeft.ActualWidth;

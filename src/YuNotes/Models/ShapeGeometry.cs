@@ -11,6 +11,50 @@ public static class ShapeGeometry
 {
     public static bool IsSegmentKind(ShapeKind k) => k is ShapeKind.Arrow or ShapeKind.Axes or ShapeKind.Grid;
 
+    // Kinds stored as an upright box plus a Rotation about its center. The rest
+    // are free-form points, so turning them just moves the points.
+    public static bool KeepsAngle(ShapeKind k) => k is ShapeKind.Rectangle or ShapeKind.Ellipse
+        or ShapeKind.Tape or ShapeKind.Axes or ShapeKind.Grid;
+
+    // Turns a shape by `degrees` (screen-clockwise) about `center`.
+    public static void Rotate(ShapeElement s, double degrees, Vector2 center)
+    {
+        var m = Matrix3x2.CreateRotation((float)(degrees * Math.PI / 180.0), center);
+        Vector2 Turn(float x, float y) => Vector2.Transform(new Vector2(x, y), m);
+        if (KeepsAngle(s.Kind))
+        {
+            // Drawn rotated about its own box center: move that center.
+            var oc = new Vector2((s.X1 + s.X2) * 0.5f, (s.Y1 + s.Y2) * 0.5f);
+            var d = Turn(oc.X, oc.Y) - oc;
+            s.X1 += d.X; s.Y1 += d.Y; s.X2 += d.X; s.Y2 += d.Y;
+            s.Rotation = (float)NormalizeDeg(s.Rotation + degrees);
+            return;
+        }
+        var a = Turn(s.X1, s.Y1); s.X1 = a.X; s.Y1 = a.Y;
+        var b = Turn(s.X2, s.Y2); s.X2 = b.X; s.Y2 = b.Y;
+        if (s.Kind == ShapeKind.Triangle) { var t = Turn(s.X3, s.Y3); s.X3 = t.X; s.Y3 = t.Y; }
+    }
+
+    // Keeps stored angles in (-180, 180] so repeated turns don't grow them.
+    public static double NormalizeDeg(double d)
+    {
+        d %= 360.0;
+        if (d > 180.0) d -= 360.0;
+        else if (d <= -180.0) d += 360.0;
+        return d;
+    }
+
+    // How much a box turned by `degrees` grows along its own width and height
+    // when the page around it is stretched by (sx, sy). Upright gives (sx, sy),
+    // a quarter turn gives them swapped.
+    public static (float W, float H) ScaleAlong(double degrees, float sx, float sy)
+    {
+        if (degrees == 0) return (sx, sy);
+        double r = degrees * Math.PI / 180.0, c = Math.Cos(r), s = Math.Sin(r);
+        return ((float)Math.Sqrt(sx * c * sx * c + sy * s * sy * s),
+                (float)Math.Sqrt(sx * s * sx * s + sy * c * sy * c));
+    }
+
     // Length of an arrowhead's sides.
     public static float HeadSize(ShapeElement s) => MathF.Max(12f, s.StrokeWidth * 4.5f);
 
@@ -82,6 +126,13 @@ public static class ShapeGeometry
                 }
                 break;
             }
+        }
+        // Arrows turn by moving their two ends; only axes and grids keep an angle.
+        if (s.Kind is ShapeKind.Axes or ShapeKind.Grid && s.Rotation != 0f && float.IsFinite(s.Rotation))
+        {
+            var m = Matrix3x2.CreateRotation(s.Rotation * MathF.PI / 180f, new Vector2(x1 + w / 2, y1 + h / 2));
+            for (int i = 0; i < segs.Count; i++)
+                segs[i] = (Vector2.Transform(segs[i].Item1, m), Vector2.Transform(segs[i].Item2, m));
         }
         return segs;
     }

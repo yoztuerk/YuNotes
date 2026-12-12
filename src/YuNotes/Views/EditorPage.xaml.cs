@@ -279,6 +279,7 @@ public sealed partial class EditorPage : Page
             KeyboardAccelerators.Add(new KeyboardAccelerator { Key = k, Modifiers = VirtualKeyModifiers.Control });
         foreach (var a in KeyboardAccelerators) a.Invoked += OnAccelerator;
         InitZoomMenu();   // after: its shortcuts have their own handlers
+        InitGoToPage();
         InitTopBarFit();
         InitStudy();
 

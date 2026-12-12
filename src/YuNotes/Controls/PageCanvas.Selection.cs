@@ -203,7 +203,7 @@ public sealed partial class PageCanvas
         };
         ds.DrawRectangle(outer.X, outer.Y, outer.W, outer.H, Color.FromArgb(255, 91, 107, 255), 1.5f, dash);
 
-        // Corner handles + (single-element only) rotate handle
+        // Corner and edge handles + rotate handle
         var handles = HandlePositions(outer);
         foreach (var (mode, pos) in handles)
         {
@@ -225,8 +225,8 @@ public sealed partial class PageCanvas
         }
         if (TryRotateHandle(outer, out var rotPos))
         {
-            var top = new Vector2(outer.X + outer.W * 0.5f, outer.Y);
-            ds.DrawLine(top, rotPos, Color.FromArgb(255, 91, 107, 255), 1.5f);
+            var foot = new Vector2(rotPos.X, rotPos.Y < outer.Y ? outer.Y : outer.Bottom);
+            ds.DrawLine(foot, rotPos, Color.FromArgb(255, 91, 107, 255), 1.5f);
             ds.FillCircle(rotPos, HandleSize * 0.55f, Colors.White);
             ds.DrawCircle(rotPos, HandleSize * 0.55f, Color.FromArgb(255, 91, 107, 255), 2f);
         }
@@ -259,19 +259,32 @@ public sealed partial class PageCanvas
         Context.SelectedTextIds.Count > 0 && Context.SelectedStrokeIds.Count == 0
         && Context.SelectedShapeIds.Count == 0 && Context.SelectedImageIds.Count == 0;
 
+    // Any selection can rotate as a group, ink included. The handle sits above
+    // the selection, or below it at the very top of the page, where it would
+    // fall off the sheet and couldn't be grabbed.
     private bool TryRotateHandle(Bbox outer, out Vector2 pos)
     {
         pos = default;
-        // Any selection can rotate as a group (ink included), except one
-        // holding axes or a grid: those are drawn upright from two corners
-        // and have no angle to turn to.
-        var count = Context.SelectedStrokeIds.Count + Context.SelectedShapeIds.Count
-                  + Context.SelectedTextIds.Count + Context.SelectedImageIds.Count;
-        if (count == 0) return false;
-        foreach (var id in Context.SelectedShapeIds)
-            if (Page.Shapes.FirstOrDefault(z => z.Id == id) is { Kind: ShapeKind.Axes or ShapeKind.Grid })
-                return false;
-        pos = new Vector2(outer.X + outer.W * 0.5f, outer.Y - RotateHandleOffset);
+        // Counts only: the selection bar is placed while the marquee is still up.
+        if (Context.SelectedStrokeIds.Count + Context.SelectedShapeIds.Count
+            + Context.SelectedTextIds.Count + Context.SelectedImageIds.Count == 0) return false;
+        float above = outer.Y - RotateHandleOffset, below = outer.Bottom + RotateHandleOffset;
+        bool flip = above < HandleSize * 0.5f && below <= Page.Height - HandleSize * 0.5f;
+        pos = new Vector2(outer.X + outer.W * 0.5f, flip ? below : above);
+        return true;
+    }
+
+    // The selection with its dashed frame and every handle: what the floating
+    // selection bar has to stay clear of.
+    public bool SelectionChromeBbox(out Bbox chrome)
+    {
+        chrome = default;
+        if (!SelectionBbox(out var b)) return false;
+        var outer = new Bbox(b.X - 8, b.Y - 8, b.W + 16, b.H + 16);
+        const float r = HandleSize * 0.5f + 1f;
+        chrome = new Bbox(outer.X - r, outer.Y - r, outer.W + r * 2, outer.H + r * 2);
+        if (TryRotateHandle(outer, out var h))
+            chrome = Bbox.Union(chrome, new Bbox(h.X - r, h.Y - r, r * 2, r * 2));
         return true;
     }
 

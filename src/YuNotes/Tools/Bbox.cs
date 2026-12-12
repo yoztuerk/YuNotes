@@ -118,7 +118,10 @@ public readonly record struct Bbox(float X, float Y, float W, float H)
     }
 
     public static Bbox Of(TextElement t) => new((float)t.X, (float)t.Y, (float)t.Width, (float)t.Height);
-    public static Bbox Of(ImageElement i) => new((float)i.X, (float)i.Y, (float)i.Width, (float)i.Height);
+    // Bounds as drawn, so a turned image's frame and handles sit around it.
+    public static Bbox Of(ImageElement i) => i.Rotation == 0 || !double.IsFinite(i.Rotation)
+        ? new((float)i.X, (float)i.Y, (float)i.Width, (float)i.Height)
+        : RotatedAabb((float)i.X, (float)i.Y, (float)(i.X + i.Width), (float)(i.Y + i.Height), (float)i.Rotation);
 
     public static Bbox Union(Bbox a, Bbox b)
     {

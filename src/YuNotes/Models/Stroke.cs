@@ -27,8 +27,8 @@ public sealed class ShapeElement
     public float X3 { get; set; }
     public float Y3 { get; set; }
     // Rotation in degrees (screen-clockwise) about the (X1,Y1)-(X2,Y2) bbox
-    // center. Only meaningful for Rectangle and Ellipse — Line and Triangle
-    // vertices are free-form already. Default 0 keeps old documents and the
+    // center. Used by the box-shaped kinds (see ShapeGeometry.KeepsAngle);
+    // Line, Arrow and Triangle vertices are free-form already. Default 0 keeps old documents and the
     // shape tool unchanged; JSON round-trips it automatically.
     public float Rotation { get; set; }
     public Color Color { get; set; }

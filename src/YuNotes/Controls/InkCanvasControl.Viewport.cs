@@ -64,6 +64,11 @@ public sealed partial class InkCanvasControl
     private const double LoadMargin = 1.5;
     private const double KeepMargin = 4.0;
 
+    /// <summary>The page in the middle of the view (0-based), or the number of
+    /// pages, changed. Raised while scrolling, not only once it stops.</summary>
+    public event Action<int, int>? PageInViewChanged;
+    private (int Index, int Count) _pageInView = (-1, 0);
+
     private void UpdatePageResidency()
     {
         if (_pageCanvases.Count == 0) return;
@@ -78,11 +83,21 @@ public sealed partial class InkCanvasControl
         double loadTop = viewTop - viewH * LoadMargin, loadBottom = viewBottom + viewH * LoadMargin;
         double keepTop = viewTop - viewH * KeepMargin, keepBottom = viewBottom + viewH * KeepMargin;
 
-        foreach (var pc in _pageCanvases)
+        double middle = viewTop + viewH / 2;
+        int inView = 0;
+        for (int i = 0; i < _pageCanvases.Count; i++)
         {
+            var pc = _pageCanvases[i];
+            if (pc.ActualOffset.Y <= middle) inView = i;
             double top = pc.ActualOffset.Y, bottom = top + pc.Page.Height;
             if (bottom >= loadTop && top <= loadBottom) pc.SetResident(true);
             else if (bottom < keepTop || top > keepBottom) pc.SetResident(false);
+        }
+
+        if (_pageInView != (inView, _pageCanvases.Count))
+        {
+            _pageInView = (inView, _pageCanvases.Count);
+            PageInViewChanged?.Invoke(inView, _pageCanvases.Count);
         }
     }
 
@@ -405,6 +420,21 @@ public sealed partial class InkCanvasControl
             // pt.Y is already in Scroller coordinate space (0 = top of visible viewport).
             // Adding the current vertical offset converts it to absolute scroll position.
             Scroller.ChangeView(null, Math.Max(0, Scroller.VerticalOffset + pt.Y - 16), null);
+        }
+        catch { }
+    }
+
+    /// <summary>Like ScrollToPage, but a page smaller than the view is centered, so
+    /// it is also the page the title bar then shows.</summary>
+    public void GoToPage(int pageIndex)
+    {
+        if (pageIndex < 0 || pageIndex >= _pageCanvases.Count) return;
+        var pc = _pageCanvases[pageIndex];
+        try
+        {
+            double top = pc.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            double spare = Scroller.ViewportHeight - pc.ActualHeight * Scroller.ZoomFactor;
+            Scroller.ChangeView(null, Math.Max(0, Scroller.VerticalOffset + top - Math.Max(16, spare / 2)), null);
         }
         catch { }
     }

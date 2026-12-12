@@ -67,8 +67,6 @@ public sealed partial class PageCanvas
     private readonly Dictionary<string, Bbox> _origImageBoxes = new();
     private readonly Dictionary<string, Bbox> _origTextBoxes = new();
     private readonly Dictionary<string, (float X1, float Y1, float X2, float Y2, float X3, float Y3)> _origShapePoints = new();
-    private readonly Dictionary<string, double> _origImageRot = new();
-    private readonly Dictionary<string, double> _origTextRot = new();
 
     private const float HandleSize = 14f;
     private const float RotateHandleOffset = 36f;
@@ -83,15 +81,12 @@ public sealed partial class PageCanvas
         _origTextBoxes.Clear();
         _origTextFont.Clear();
         _origShapePoints.Clear();
-        _origImageRot.Clear();
-        _origTextRot.Clear();
-        // For Rotate, snapshot existing rotations and bounds.
         foreach (var id in Context.SelectedImageIds)
         {
             var im = Page.Images.FirstOrDefault(z => z.Id == id);
             if (im is null) continue;
-            _origImageBoxes[id] = Bbox.Of(im);
-            _origImageRot[id] = im.Rotation;
+            // The image's own upright box, not its turned outline.
+            _origImageBoxes[id] = new Bbox((float)im.X, (float)im.Y, (float)im.Width, (float)im.Height);
         }
         foreach (var id in Context.SelectedTextIds)
         {
@@ -99,7 +94,6 @@ public sealed partial class PageCanvas
             if (t is null) continue;
             _origTextBoxes[id] = Bbox.Of(t);
             _origTextFont[id] = t.FontSize;
-            _origTextRot[id] = t.Rotation;
         }
         foreach (var id in Context.SelectedShapeIds)
         {
@@ -168,8 +162,7 @@ public sealed partial class PageCanvas
             }
             case DragMode.Rotate:
             {
-                var ang = Math.Atan2(p.Y - _dragStartCenter.Y, p.X - _dragStartCenter.X);
-                var deltaDeg = (ang - _dragStartRotation) * 180.0 / Math.PI;
+                var deltaDeg = DraggedAngle(p);
                 _dragGhostRotate!.Angle = deltaDeg;
                 _dragGhostBorderRotate!.Angle = deltaDeg;
                 break;
@@ -278,10 +271,11 @@ public sealed partial class PageCanvas
             if (!_origImageBoxes.TryGetValue(id, out var ob)) continue;
             var im = Page.Images.FirstOrDefault(z => z.Id == id);
             if (im is null) continue;
-            im.X = newBox.X + (ob.X - orig.X) * sx;
-            im.Y = newBox.Y + (ob.Y - orig.Y) * sy;
-            im.Width = ob.W * sx;
-            im.Height = ob.H * sy;
+            var (kw, kh) = ShapeGeometry.ScaleAlong(im.Rotation, sx, sy);
+            im.Width = ob.W * kw;
+            im.Height = ob.H * kh;
+            im.X = newBox.X + (ob.Center.X - orig.X) * sx - im.Width * 0.5;
+            im.Y = newBox.Y + (ob.Center.Y - orig.Y) * sy - im.Height * 0.5;
         }
         foreach (var id in Context.SelectedTextIds)
         {
@@ -297,6 +291,18 @@ public sealed partial class PageCanvas
             if (!_origShapePoints.TryGetValue(id, out var op)) continue;
             var sh = Page.Shapes.FirstOrDefault(z => z.Id == id);
             if (sh is null) continue;
+            if (sh.Rotation != 0f && ShapeGeometry.KeepsAngle(sh.Kind))
+            {
+                // Turned box: its center follows the selection, its sides
+                // stretch along their own direction.
+                var (kw, kh) = ShapeGeometry.ScaleAlong(sh.Rotation, sx, sy);
+                float cx = newBox.X + ((op.X1 + op.X2) * 0.5f - orig.X) * sx;
+                float cy = newBox.Y + ((op.Y1 + op.Y2) * 0.5f - orig.Y) * sy;
+                float hw = (op.X2 - op.X1) * 0.5f * kw, hh = (op.Y2 - op.Y1) * 0.5f * kh;
+                sh.X1 = cx - hw; sh.X2 = cx + hw;
+                sh.Y1 = cy - hh; sh.Y2 = cy + hh;
+                continue;
+            }
             sh.X1 = newBox.X + (op.X1 - orig.X) * sx;
             sh.Y1 = newBox.Y + (op.Y1 - orig.Y) * sy;
             sh.X2 = newBox.X + (op.X2 - orig.X) * sx;
@@ -322,15 +328,24 @@ public sealed partial class PageCanvas
         }
     }
 
-    // Turns the whole selection about its center by the angle dragged on the
-    // rotate handle, like the drag ghost showed: ink points and free-form
-    // shape vertices move; images, text boxes and rectangle-like shapes keep
-    // their size, orbit the center and gain the angle on their own Rotation.
-    // With one element selected the centers coincide, so it just spins.
-    private void ApplyRotate(Vector2 p)
+    // Angle (degrees) dragged on the rotate handle so far. Holding Shift turns
+    // in 15° steps.
+    private double DraggedAngle(Vector2 p)
     {
         var ang = Math.Atan2(p.Y - _dragStartCenter.Y, p.X - _dragStartCenter.X);
-        var deltaDeg = (ang - _dragStartRotation) * 180.0 / Math.PI;
+        var deg = (ang - _dragStartRotation) * 180.0 / Math.PI;
+        bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        return shift ? Math.Round(deg / 15.0) * 15.0 : deg;
+    }
+
+    // Turns the whole selection about _dragStartCenter, like the drag ghost
+    // showed: ink points and free-form shape vertices move; images, text boxes
+    // and rectangle-like shapes keep their size, orbit the center and gain the
+    // angle on their own Rotation. With one element selected the centers
+    // coincide, so it just spins.
+    private void ApplyRotate(double deltaDeg)
+    {
         if (Math.Abs(deltaDeg) < 1e-4) return;
         var c = _dragStartCenter;
         var m = Matrix3x2.CreateRotation((float)(deltaDeg * Math.PI / 180.0), c);
@@ -348,24 +363,8 @@ public sealed partial class PageCanvas
             }
         }
         foreach (var id in Context.SelectedShapeIds)
-        {
-            var sh = Page.Shapes.FirstOrDefault(z => z.Id == id);
-            if (sh is null) continue;
-            if (sh.Kind is ShapeKind.Rectangle or ShapeKind.Ellipse or ShapeKind.Tape)
-            {
-                // Drawn rotated about its own box center: move that center.
-                var oc = new Vector2((sh.X1 + sh.X2) * 0.5f, (sh.Y1 + sh.Y2) * 0.5f);
-                var d = Turn(oc.X, oc.Y) - oc;
-                sh.X1 += d.X; sh.Y1 += d.Y; sh.X2 += d.X; sh.Y2 += d.Y;
-                sh.Rotation = (float)NormalizeDeg(sh.Rotation + deltaDeg);
-            }
-            else
-            {
-                var a = Turn(sh.X1, sh.Y1); sh.X1 = a.X; sh.Y1 = a.Y;
-                var b = Turn(sh.X2, sh.Y2); sh.X2 = b.X; sh.Y2 = b.Y;
-                if (sh.Kind == ShapeKind.Triangle) { var t = Turn(sh.X3, sh.Y3); sh.X3 = t.X; sh.Y3 = t.Y; }
-            }
-        }
+            if (Page.Shapes.FirstOrDefault(z => z.Id == id) is { } sh)
+                ShapeGeometry.Rotate(sh, deltaDeg, c);
         foreach (var id in Context.SelectedImageIds)
         {
             var im = Page.Images.FirstOrDefault(z => z.Id == id);
@@ -373,8 +372,7 @@ public sealed partial class PageCanvas
             var oc = new Vector2((float)(im.X + im.Width * 0.5), (float)(im.Y + im.Height * 0.5));
             var nc = Turn(oc.X, oc.Y);
             im.X += nc.X - oc.X; im.Y += nc.Y - oc.Y;
-            if (!_origImageRot.TryGetValue(id, out var orig)) orig = im.Rotation;
-            im.Rotation = NormalizeDeg(orig + deltaDeg);
+            im.Rotation = ShapeGeometry.NormalizeDeg(im.Rotation + deltaDeg);
         }
         foreach (var id in Context.SelectedTextIds)
         {
@@ -383,18 +381,8 @@ public sealed partial class PageCanvas
             var oc = new Vector2((float)(t.X + t.Width * 0.5), (float)(t.Y + t.Height * 0.5));
             var nc = Turn(oc.X, oc.Y);
             t.X += nc.X - oc.X; t.Y += nc.Y - oc.Y;
-            if (!_origTextRot.TryGetValue(id, out var orig)) orig = t.Rotation;
-            t.Rotation = NormalizeDeg(orig + deltaDeg);
+            t.Rotation = ShapeGeometry.NormalizeDeg(t.Rotation + deltaDeg);
         }
-    }
-
-    // Keeps stored angles in (-180, 180] so repeated turns don't grow them.
-    private static double NormalizeDeg(double d)
-    {
-        d %= 360.0;
-        if (d > 180.0) d -= 360.0;
-        else if (d <= -180.0) d += 360.0;
-        return d;
     }
 
     // Renders the selected elements once into an overlay image and hides the
@@ -657,7 +645,7 @@ public sealed partial class PageCanvas
                     ApplyResize(mode, _lastDragPoint);
                     break;
                 case DragMode.Rotate:
-                    ApplyRotate(_lastDragPoint);
+                    ApplyRotate(DraggedAngle(_lastDragPoint));
                     break;
             }
         }
