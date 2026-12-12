@@ -25,7 +25,7 @@ namespace YuNotes.Services;
 // dev runs (no package identity to update).
 public static class UpdateService
 {
-    private const string LatestReleaseUrl = "https://api.github.com/repos/Zorkai/YuNotes/releases/latest";
+    private const string LatestReleaseUrl = "https://api.github.com/repos/yoztuerk/YuNotes/releases/latest";
 
     public enum State { Idle, Checking, UpToDate, Downloading, Staging, Ready, Failed, Unsupported }
 
