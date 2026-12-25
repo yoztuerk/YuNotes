@@ -15,12 +15,16 @@ public sealed class PalmRejection
     private DateTime _lastPen = DateTime.MinValue;
     public PalmRejection(AppSettings settings) => _settings = settings;
 
+    // Call for every pen event (hover, move, lift), not just presses, so the
+    // grace period counts from the last time the pen was near the screen.
+    public void NotePenActivity() => _lastPen = DateTime.UtcNow;
+
     public bool Accept(PointerRoutedEventArgs e)
     {
         var kind = e.Pointer.PointerDeviceType;
         if (kind == PointerDeviceType.Pen)
         {
-            _lastPen = DateTime.UtcNow;
+            NotePenActivity();
             return true;
         }
         if (kind == PointerDeviceType.Mouse) return true;

@@ -194,7 +194,8 @@ public sealed class TouchInputController
 
         _contacts[pointerId] = viewportPos;
 
-        if (State != TouchGestureState.Navigation || _contacts.Count < 2)
+        // The page must hold still under a writing pen.
+        if (HasActivePen || State != TouchGestureState.Navigation || _contacts.Count < 2)
             return false;
 
         if (_navId1 is not uint id1 || !_contacts.ContainsKey(id1)

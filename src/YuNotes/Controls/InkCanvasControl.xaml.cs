@@ -102,6 +102,50 @@ public sealed partial class InkCanvasControl : UserControl
 
     private bool IsCapacitiveActive => _touchInput is { IsCapacitiveMode: true } && !Context.EditingSuspended;
 
+    private bool IsTouchNavigating => _touchInput?.State == TouchGestureState.Navigation;
+
+    // The pen always wins: discards whatever touch was doing on any page
+    // (without committing it) and holds the view still while the pen writes.
+    // Runs before the page handles the pen press; safe to call again after.
+    private void BeginPenPriority(uint penId)
+    {
+        _touchInput?.OnPenPressed(penId);
+        SuppressScrollerForPointer(penId);
+        if (_activeTouchPointers.Count == 0) return;
+
+        if (_touchNavScrollUnlocked) LockScrollerAfterTouchNavigation();
+        var touchIds = new List<uint>(_activeTouchPointers.Keys);
+        _activeTouchPointers.Clear();
+        _touchPendingNavTransfer.Clear();
+        _touchInput?.ResetTouchState();
+        _touchDrawOwner?.CancelActiveTouchGesture();
+        _touchDrawOwner = null;
+        if (_touchNavCaptured)
+        {
+            _touchNavCaptured = false;
+            ReleasePointerCaptures();
+        }
+        SetTouchManipulationSuppressed(false);
+        foreach (var id in touchIds) ReleaseScrollerForPointer(id);
+        SettleTouchNavigation();
+    }
+
+    private void LockScrollerAfterTouchNavigation()
+    {
+        Scroller.HorizontalScrollMode = ScrollMode.Disabled;
+        Scroller.VerticalScrollMode = ScrollMode.Disabled;
+        Scroller.ZoomMode = ZoomMode.Disabled;
+        _touchNavScrollUnlocked = false;
+    }
+
+    // Captures a touch contact here so its release always reaches us, wherever
+    // the finger lifts. False when the contact is already gone.
+    private bool TryCaptureTouch(Pointer pointer)
+    {
+        try { return CapturePointer(pointer); }
+        catch { return false; }
+    }
+
     private void SuppressScrollerForPointer(uint pointerId)
     {
         if (!_suppressPointers.Add(pointerId)) return;
@@ -228,9 +272,9 @@ public sealed partial class InkCanvasControl : UserControl
         var deadIds = new List<uint>();
         foreach (var (id, ptr) in _activeTouchPointers)
         {
-            if (!ptr.IsInContact) { deadIds.Add(id); continue; }
-            try { CapturePointer(ptr); }
-            catch { }
+            // The stored Pointer is a snapshot from the press, so a failed
+            // capture is what tells us the finger has already lifted.
+            if (!TryCaptureTouch(ptr)) deadIds.Add(id);
         }
         _touchNavCaptured = true;
         foreach (var dead in deadIds) EndTouchPointer(dead);
@@ -239,7 +283,7 @@ public sealed partial class InkCanvasControl : UserControl
 
         // Keep ManipulationMode without System so DirectManipulation cannot
         // hijack the contacts, while unlocking ScrollViewer so ChangeView works.
-        if (!_touchNavScrollUnlocked && !_touchInput.HasActivePen && !ExtendModeActive)
+        if (!_touchNavScrollUnlocked && !_touchInput.HasActivePen)
         {
             if (!_suppressing)
             {
@@ -266,14 +310,15 @@ public sealed partial class InkCanvasControl : UserControl
 
         if (type == PointerDeviceType.Pen)
         {
-            _touchInput?.OnPenPressed(id);
-            SuppressScrollerForPointer(id);
+            BeginPenPriority(id);
             return;
         }
 
         if (type != PointerDeviceType.Touch) return;
 
-        if (ExtendModeActive)
+        // In Capacitive Stylus Mode a finger drag with the Page Width tool is an
+        // ordinary single-touch gesture, so a second finger can still cancel it.
+        if (ExtendModeActive && !IsCapacitiveActive)
         {
             SuppressScrollerForPointer(id);
             return;
@@ -324,15 +369,17 @@ public sealed partial class InkCanvasControl : UserControl
             ReleaseScrollerForPointer(id);
             if (_activeTouchPointers.Count == 0) SetTouchManipulationSuppressed(false);
         }
-        else if (_touchInput.State == TouchGestureState.Navigation && e.Pointer.IsInContact)
+        else
         {
-            try { CapturePointer(e.Pointer); }
-            catch { }
+            // A contact no page claimed (margin, palm-rejected, extra finger).
+            if (TryCaptureTouch(e.Pointer)) _touchNavCaptured = true;
+            else EndTouchPointer(id);
         }
     }
 
     private void OnAnyPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Pen) _palm?.NotePenActivity();
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch) return;
         if (_touchInput is null) return;
         if (_touchInput.SyncMode()) { ResetInputState(); return; }
@@ -367,13 +414,8 @@ public sealed partial class InkCanvasControl : UserControl
             var outcome = _touchInput.OnTouchEnded(pointerId, CaptureTouchViewportSnapshot());
             if (outcome == TouchReleaseOutcome.EndSingleTouchDraw)
                 _touchDrawOwner = null;
-            if (outcome == TouchReleaseOutcome.EnterCooldown && _touchNavScrollUnlocked && !_touchInput.HasActivePen && !ExtendModeActive)
-            {
-                Scroller.HorizontalScrollMode = ScrollMode.Disabled;
-                Scroller.VerticalScrollMode = ScrollMode.Disabled;
-                Scroller.ZoomMode = ZoomMode.Disabled;
-                _touchNavScrollUnlocked = false;
-            }
+            if (outcome == TouchReleaseOutcome.EnterCooldown && _touchNavScrollUnlocked)
+                LockScrollerAfterTouchNavigation();
             if (outcome == TouchReleaseOutcome.ResetToIdle)
             {
                 _touchDrawOwner = null;
@@ -389,6 +431,7 @@ public sealed partial class InkCanvasControl : UserControl
         ReleaseScrollerForPointer(pointerId);
         if (_activeTouchPointers.Count == 0 && _touchManipulationSuppressed)
             SetTouchManipulationSuppressed(false);
+        if (tracked && !IsTouchNavigating) SettleTouchNavigation();
     }
 
     /// <summary>
@@ -411,6 +454,7 @@ public sealed partial class InkCanvasControl : UserControl
         }
         SetTouchManipulationSuppressed(false);
         RestoreScrollerModes();
+        SettleTouchNavigation();
         foreach (var pc in _pageCanvases) pc.ResetInputState();
     }
 
@@ -419,6 +463,7 @@ public sealed partial class InkCanvasControl : UserControl
         var id = e.Pointer.PointerId;
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Pen)
         {
+            _palm?.NotePenActivity();
             _touchInput?.OnPenEnded(id);
             ReleaseScrollerForPointer(id);
             return;
@@ -546,6 +591,7 @@ public sealed partial class InkCanvasControl : UserControl
             canvas.ExtendModeActive = ExtendModeActive;
             canvas.TouchInput = _touchInput;
             canvas.TouchDrawStarted = OnPageTouchDrawStarted;
+            canvas.PenPressStarting = BeginPenPriority;
             if (_touchManipulationSuppressed)
                 canvas.ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.Scale;
             PagesPanel.Children.Add(canvas);

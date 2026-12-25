@@ -69,6 +69,9 @@ public sealed partial class PageCanvas : ContentControl
     private ITool? _activeTool;
     internal TouchInputController? TouchInput { get; set; }
     internal Action<uint, PageCanvas, PointerRoutedEventArgs>? TouchDrawStarted { get; set; }
+    // Raised before a pen press is processed, so touch gestures on any page are
+    // discarded before the pen's own gesture starts.
+    internal Action<uint>? PenPressStarting { get; set; }
     internal bool OwnsOverlayControlPointer(uint pointerId) =>
         _rulerDragPtrId == pointerId || _rulerRotPtrId == pointerId || _extendDragPtrId == pointerId;
     // True while a pointer gesture (stroke, drag, pan…) is in flight on this
@@ -151,9 +154,12 @@ public sealed partial class PageCanvas : ContentControl
         PointerPressed += OnPointerPressed;
         PointerMoved += OnPointerMoved;
         PointerReleased += OnPointerReleased;
-        PointerCanceled += OnPointerReleased;
-        PointerCaptureLost += (_, __) =>
+        PointerCanceled += OnPointerCanceled;
+        PointerCaptureLost += (_, e) =>
         {
+            // Another pointer's capture (e.g. a palm lifting while the pen
+            // writes) must not end the gesture in flight.
+            if (_capturedPointerId is uint captured && captured != e.Pointer.PointerId) return;
             // Lost without a release (see ResetInputState) → end the gesture cleanly.
             if (_capturedPointerId is not null) ResetInputState();
             _capturedPointerId = null;

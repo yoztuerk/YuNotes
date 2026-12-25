@@ -23,25 +23,55 @@ public sealed partial class InkCanvasControl
     // holds still for the interval — even mid-gesture with fingers down —
     // instead of waiting for DirectManipulation to declare the gesture over.
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _viewSettleTimer;
+
+    // Two-finger navigation moves the view with one ChangeView per touch move,
+    // and each reports a final (non-intermediate) ViewChanged. Those count as
+    // intermediate until the fingers are done; this remembers that the "view
+    // landed" work is still owed.
+    private bool _touchNavSettlePending;
+
+    // Runs the settle work once the view has stopped moving (restarted by every
+    // call).
+    private void RestartViewSettleTimer()
+    {
+        if (_viewSettleTimer is null)
+        {
+            _viewSettleTimer = DispatcherQueue.CreateTimer();
+            _viewSettleTimer.Interval = TimeSpan.FromMilliseconds(120);
+            _viewSettleTimer.IsRepeating = false;
+            _viewSettleTimer.Tick += (_, __) =>
+            {
+                if (_touchNavSettlePending && !IsTouchNavigating) { OnViewSettled(); return; }
+                ApplyZoomDpi();
+                UpdateHiResBackgrounds();
+            };
+        }
+        _viewSettleTimer.Stop();
+        _viewSettleTimer.Start();
+    }
+
+    // Call when two-finger navigation ends, however it ended.
+    private void SettleTouchNavigation()
+    {
+        if (_touchNavSettlePending) RestartViewSettleTimer();
+    }
+
     private void OnScrollerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
         OnPullViewChanged(e.IsIntermediate);
         UpdatePageResidency();
-        if (e.IsIntermediate)
+        if (e.IsIntermediate || IsTouchNavigating)
         {
-            if (_viewSettleTimer is null)
-            {
-                _viewSettleTimer = DispatcherQueue.CreateTimer();
-                _viewSettleTimer.Interval = TimeSpan.FromMilliseconds(120);
-                _viewSettleTimer.IsRepeating = false;
-                _viewSettleTimer.Tick += (_, __) => { ApplyZoomDpi(); UpdateHiResBackgrounds(); };
-            }
-            // Restart on every intermediate event — fires only once the view
-            // has actually stopped moving.
-            _viewSettleTimer.Stop();
-            _viewSettleTimer.Start();
+            if (!e.IsIntermediate) _touchNavSettlePending = true;
+            RestartViewSettleTimer();
             return;
         }
+        OnViewSettled();
+    }
+
+    private void OnViewSettled()
+    {
+        _touchNavSettlePending = false;
         _viewSettleTimer?.Stop();
         if (_relockPending)
         {

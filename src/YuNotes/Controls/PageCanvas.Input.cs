@@ -94,6 +94,31 @@ public sealed partial class PageCanvas
         if (isTouch) TouchDrawStarted?.Invoke(e.Pointer.PointerId, this, e);
     }
 
+    // ── Touch presses that wait ───────────────────────────────────────────────
+    //
+    // The text, image and eraser tools change the note the moment they are
+    // pressed. A touch press may turn out to be the first finger of a pan, so
+    // for touch those tools are held back: text and image until the finger
+    // lifts, the eraser until it lifts or clearly moves. A second finger drops
+    // the held press and the note stays as it was.
+    private readonly List<(Vector2 Pos, float Pressure)> _heldTouch = new();
+    private Windows.Foundation.Point _heldTouchStart;   // window DIPs, so zoom doesn't matter
+    private const double HeldTouchSlop = 8;
+
+    private static bool HoldsTouchPress(ITool tool) => tool is TextTool or ImageTool or EraserTool;
+
+    // Hands the held samples to the tool as if they had just arrived.
+    private void FlushHeldTouch()
+    {
+        if (_heldTouch.Count == 0) return;
+        var samples = _heldTouch.ToArray();
+        _heldTouch.Clear();
+        if (_activeTool is not { } tool) return;
+        tool.OnPointerDown(Context, samples[0].Pos, samples[0].Pressure);
+        for (int i = 1; i < samples.Length; i++)
+            tool.OnPointerMove(Context, samples[i].Pos, samples[i].Pressure);
+    }
+
     private void OnPointerPressedCore(object sender, PointerRoutedEventArgs e)
     {
         bool isTouch = e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch;
@@ -137,13 +162,17 @@ public sealed partial class PageCanvas
             }
         }
         else if (!palmAccepted) { e.Handled = true; return; }
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Pen)
+            PenPressStarting?.Invoke(e.Pointer.PointerId);
         // Editing suspended (e.g. during a save): reject pen/mouse drawing so the
         // document can't be mutated, but scroll/zoom (handled by the ScrollViewer)
         // still works.
         if (Context.EditingSuspended) return;
         // A new press while a previous gesture is still marked in progress means
-        // that gesture was interrupted without a release — finish it first.
-        if (_panning || _selectingText || _lasering || _spacing || _tapeGesture || _drag != DragMode.None || _activeTool is not null)
+        // that gesture was interrupted without a release — finish it first. A
+        // touch gesture is dropped instead: it was most likely a resting palm.
+        if (_capturedIsTouch) CancelActiveTouchGesture();
+        else if (_panning || _selectingText || _lasering || _spacing || _tapeGesture || _drag != DragMode.None || _activeTool is not null)
             ResetInputState();
         Focus(FocusState.Pointer);
         var p = ToPageSpace(e);
@@ -277,6 +306,14 @@ public sealed partial class PageCanvas
         _activeTool = tool;
         if (_activeTool is null) return;
         BeginPointerCapture(e, isTouch);
+        if (isTouch && HoldsTouchPress(_activeTool))
+        {
+            _heldTouch.Clear();
+            _heldTouch.Add((p, PressureOf(e)));
+            _heldTouchStart = e.GetCurrentPoint(null).Position;
+            e.Handled = true;
+            return;
+        }
         _activeTool.OnPointerDown(Context, p, PressureOf(e));
         // No _canvas.Invalidate() here — drawing tools (PenTool / HighlighterTool)
         // already call ctx.InvalidateLive() to refresh just the active-stroke overlay.
@@ -356,6 +393,16 @@ public sealed partial class PageCanvas
             return;
         }
         if (_activeTool is null) return;
+        if (_heldTouch.Count > 0)
+        {
+            if (_activeTool is not EraserTool) return;   // placed where the finger landed, on lift
+            _heldTouch.Add((p, PressureOf(e)));
+            _lastToolPoint = p;
+            var at = e.GetCurrentPoint(null).Position;
+            double hx = at.X - _heldTouchStart.X, hy = at.Y - _heldTouchStart.Y;
+            if (hx * hx + hy * hy > HeldTouchSlop * HeldTouchSlop) FlushHeldTouch();
+            return;
+        }
 
         // Recover any pointer samples Windows coalesced between this event and the
         // last one we saw, but throw away samples that are visually redundant
@@ -415,6 +462,13 @@ public sealed partial class PageCanvas
     {
         try { OnPointerReleasedCore(sender, e); }
         catch (Exception ex) { App.LogError(ex, "OnPointerReleased"); }
+    }
+    // Windows cancels a touch it recognises as a palm, or when a pen comes into
+    // range: that contact must leave nothing behind.
+    private void OnPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (_capturedIsTouch && _capturedPointerId == e.Pointer.PointerId) CancelActiveTouchGesture();
+        else OnPointerReleased(sender, e);
     }
     private void OnPointerReleasedCore(object sender, PointerRoutedEventArgs e)
     {
@@ -486,6 +540,7 @@ public sealed partial class PageCanvas
             // region on commit; the shape tool its committed shape's bbox.
             skipFullRedraw = _activeTool is PenTool or HighlighterTool or EraserTool
                              or RectSelectTool or LassoTool or ShapeTool;
+            FlushHeldTouch();
             _activeTool?.OnPointerUp(Context, ToPageSpace(e), PressureOf(e));
             TearDownLiveShapePreview();   // no-op for non-shape tools
             if (wasSelectTool) Context.SelectionChanged?.Invoke();
@@ -531,6 +586,7 @@ public sealed partial class PageCanvas
             if (_lasering) EndLaser();
             EndSpace(commit: false);
             if (_drag != DragMode.None) EndDrag();
+            _heldTouch.Clear();
             if (_activeTool is { } tool)
             {
                 _activeTool = null;
@@ -573,6 +629,7 @@ public sealed partial class PageCanvas
             }
             _tapeGesture = false;
             _tapeTap = null;
+            _heldTouch.Clear();
             if (_lasering) EndLaser();
             EndSpace(commit: false);
             if (hadDrag)

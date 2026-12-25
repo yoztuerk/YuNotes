@@ -160,6 +160,9 @@ public sealed partial class PageCanvas
 
     private void OnExtHandlePressed(object sender, PointerRoutedEventArgs e)
     {
+        // The handles still hit-test while hidden (opacity 0). With any other
+        // tool, let the press bubble to the page so it draws there.
+        if (!_extendModeActive) return;
         _extendSide = ReferenceEquals(sender, _leftExtHandle) ? ExtendSide.Left : ExtendSide.Right;
         _extendDragStartScreenX = (float)e.GetCurrentPoint(null).Position.X;
 
