@@ -86,38 +86,93 @@ public sealed partial class PageCanvas
         try { OnPointerPressedCore(sender, e); }
         catch (Exception ex) { App.LogError(ex, "OnPointerPressed"); }
     }
+    private void BeginPointerCapture(PointerRoutedEventArgs e, bool isTouch)
+    {
+        CapturePointer(e.Pointer);
+        _capturedPointerId = e.Pointer.PointerId;
+        _capturedIsTouch = isTouch;
+        if (isTouch) TouchDrawStarted?.Invoke(e.Pointer.PointerId, this, e);
+    }
+
+    // ── Touch presses that wait ───────────────────────────────────────────────
+    //
+    // The text, image and eraser tools change the note the moment they are
+    // pressed. A touch press may turn out to be the first finger of a pan, so
+    // for touch those tools are held back: text and image until the finger
+    // lifts, the eraser until it lifts or clearly moves. A second finger drops
+    // the held press and the note stays as it was.
+    private readonly List<(Vector2 Pos, float Pressure)> _heldTouch = new();
+    private Windows.Foundation.Point _heldTouchStart;   // window DIPs, so zoom doesn't matter
+    private const double HeldTouchSlop = 8;
+
+    private static bool HoldsTouchPress(ITool tool) => tool is TextTool or ImageTool or EraserTool;
+
+    // Hands the held samples to the tool as if they had just arrived.
+    private void FlushHeldTouch()
+    {
+        if (_heldTouch.Count == 0) return;
+        var samples = _heldTouch.ToArray();
+        _heldTouch.Clear();
+        if (_activeTool is not { } tool) return;
+        tool.OnPointerDown(Context, samples[0].Pos, samples[0].Pressure);
+        for (int i = 1; i < samples.Length; i++)
+            tool.OnPointerMove(Context, samples[i].Pos, samples[i].Pressure);
+    }
+
     private void OnPointerPressedCore(object sender, PointerRoutedEventArgs e)
     {
-        if (!PalmRejection.Accept(e)) { e.Handled = true; return; }
-        // Fingers never trigger our tools — the outer ScrollViewer's DirectManipulation
-        // handles touch pan + pinch-zoom; we just refuse to draw.
-        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+        bool isTouch = e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch;
+        bool palmAccepted = PalmRejection.Accept(e);
+        if (isTouch)
         {
-            // A finger tap outside a committed selection dismisses it, matching the
-            // pen "click outside to clear" behavior below. Touch is owned by the
-            // ScrollViewer (we never capture it), so we act on press: only clear
-            // when the point is outside the box and off the handles, leaving a
-            // finger pan/pinch that starts inside the selection alone.
-            if (!Context.EditingSuspended && HasCommittedSelection())
+            if (TouchInput is { IsCapacitiveMode: true } touchInput && !Context.EditingSuspended)
             {
-                var tp = ToPageSpace(e);
-                if (!PointInSelectionBounds(tp) && HitTestHandles(tp, out _) == DragMode.None)
-                    ClearSelection();
+                // Capacitive Stylus Mode: only the first touch contact (when idle,
+                // no active digital pen, and accepted by palm rejection) draws.
+                // Any additional contact returns here without calling ResetInputState
+                // so InkCanvasControl can cancel the draw and start two-finger navigation.
+                if (!touchInput.CanBeginPageTouch(e.Pointer.PointerId, Context.EditingSuspended, palmAccepted))
+                {
+                    e.Handled = true;
+                    return;
+                }
             }
-            else if (!Context.EditingSuspended && Context.LastSelectionArea is not null
-                     && !PointInSelectionArea(ToPageSpace(e)))
+            else
             {
-                DismissSelectionArea();
+                if (!palmAccepted) { e.Handled = true; return; }
+                // Fingers never trigger our tools — the outer ScrollViewer's DirectManipulation
+                // handles touch pan + pinch-zoom; we just refuse to draw.
+                // A finger tap outside a committed selection dismisses it, matching the
+                // pen "click outside to clear" behavior below. Touch is owned by the
+                // ScrollViewer (we never capture it), so we act on press: only clear
+                // when the point is outside the box and off the handles, leaving a
+                // finger pan/pinch that starts inside the selection alone.
+                if (!Context.EditingSuspended && HasCommittedSelection())
+                {
+                    var tp = ToPageSpace(e);
+                    if (!PointInSelectionBounds(tp) && HitTestHandles(tp, out _) == DragMode.None)
+                        ClearSelection();
+                }
+                else if (!Context.EditingSuspended && Context.LastSelectionArea is not null
+                         && !PointInSelectionArea(ToPageSpace(e)))
+                {
+                    DismissSelectionArea();
+                }
+                return;
             }
-            return;
         }
+        else if (!palmAccepted) { e.Handled = true; return; }
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Pen)
+            PenPressStarting?.Invoke(e.Pointer.PointerId);
         // Editing suspended (e.g. during a save): reject pen/mouse drawing so the
         // document can't be mutated, but scroll/zoom (handled by the ScrollViewer)
         // still works.
         if (Context.EditingSuspended) return;
         // A new press while a previous gesture is still marked in progress means
-        // that gesture was interrupted without a release — finish it first.
-        if (_panning || _selectingText || _lasering || _spacing || _tapeGesture || _drag != DragMode.None || _activeTool is not null)
+        // that gesture was interrupted without a release — finish it first. A
+        // touch gesture is dropped instead: it was most likely a resting palm.
+        if (_capturedIsTouch) CancelActiveTouchGesture();
+        else if (_panning || _selectingText || _lasering || _spacing || _tapeGesture || _drag != DragMode.None || _activeTool is not null)
             ResetInputState();
         Focus(FocusState.Pointer);
         var p = ToPageSpace(e);
@@ -136,8 +191,7 @@ public sealed partial class PageCanvas
             _tapeTap = tape;
             _tapeTapStart = p;
             _tapeTapPans = tool is PanTool;
-            CapturePointer(e.Pointer);
-            _capturedPointerId = e.Pointer.PointerId;
+            BeginPointerCapture(e, isTouch);
             e.Handled = true;
             return;
         }
@@ -147,8 +201,7 @@ public sealed partial class PageCanvas
         {
             if (HasCommittedSelection()) ClearSelection();
             BeginSpace(p);
-            CapturePointer(e.Pointer);
-            _capturedPointerId = e.Pointer.PointerId;
+            BeginPointerCapture(e, isTouch);
             e.Handled = true;
             return;
         }
@@ -158,8 +211,7 @@ public sealed partial class PageCanvas
         if (tool is LaserTool)
         {
             BeginLaser(p);
-            CapturePointer(e.Pointer);
-            _capturedPointerId = e.Pointer.PointerId;
+            BeginPointerCapture(e, isTouch);
             e.Handled = true;
             return;
         }
@@ -183,8 +235,7 @@ public sealed partial class PageCanvas
                     _selectCursor = _selectAnchor;
                     _selectingText = true;
                     RecomputeTextSelection();
-                    CapturePointer(e.Pointer);
-                    _capturedPointerId = e.Pointer.PointerId;
+                    BeginPointerCapture(e, isTouch);
                     e.Handled = true;
                     SyncTextSelectionOverlay();
                     return;
@@ -200,8 +251,7 @@ public sealed partial class PageCanvas
 
             _panning = true;
             _panLastScreen = e.GetCurrentPoint(null).Position;
-            CapturePointer(e.Pointer);
-            _capturedPointerId = e.Pointer.PointerId;
+            BeginPointerCapture(e, isTouch);
             if (isMomentary && !_inMomentaryPan)
             {
                 _inMomentaryPan = true;
@@ -218,8 +268,7 @@ public sealed partial class PageCanvas
             if (handle != DragMode.None)
             {
                 StartDrag(handle, p);
-                CapturePointer(e.Pointer);
-                _capturedPointerId = e.Pointer.PointerId;
+                BeginPointerCapture(e, isTouch);
                 e.Handled = true;
                 return;
             }
@@ -228,8 +277,7 @@ public sealed partial class PageCanvas
                 // Pressed inside the existing selection: drag to move, or — if it
                 // turns out to be a tap — dismiss the selection on release.
                 StartDrag(DragMode.Move, p, tapDismisses: true);
-                CapturePointer(e.Pointer);
-                _capturedPointerId = e.Pointer.PointerId;
+                BeginPointerCapture(e, isTouch);
                 e.Handled = true;
                 return;
             }
@@ -249,8 +297,7 @@ public sealed partial class PageCanvas
                 // StartDrag's ghost setup repaints the selection region itself;
                 // chrome appears on release via EndDrag.
                 StartDrag(DragMode.Move, p);
-                CapturePointer(e.Pointer);
-                _capturedPointerId = e.Pointer.PointerId;
+                BeginPointerCapture(e, isTouch);
                 e.Handled = true;
                 return;
             }
@@ -258,8 +305,15 @@ public sealed partial class PageCanvas
 
         _activeTool = tool;
         if (_activeTool is null) return;
-        CapturePointer(e.Pointer);
-        _capturedPointerId = e.Pointer.PointerId;
+        BeginPointerCapture(e, isTouch);
+        if (isTouch && HoldsTouchPress(_activeTool))
+        {
+            _heldTouch.Clear();
+            _heldTouch.Add((p, PressureOf(e)));
+            _heldTouchStart = e.GetCurrentPoint(null).Position;
+            e.Handled = true;
+            return;
+        }
         _activeTool.OnPointerDown(Context, p, PressureOf(e));
         // No _canvas.Invalidate() here — drawing tools (PenTool / HighlighterTool)
         // already call ctx.InvalidateLive() to refresh just the active-stroke overlay.
@@ -339,6 +393,16 @@ public sealed partial class PageCanvas
             return;
         }
         if (_activeTool is null) return;
+        if (_heldTouch.Count > 0)
+        {
+            if (_activeTool is not EraserTool) return;   // placed where the finger landed, on lift
+            _heldTouch.Add((p, PressureOf(e)));
+            _lastToolPoint = p;
+            var at = e.GetCurrentPoint(null).Position;
+            double hx = at.X - _heldTouchStart.X, hy = at.Y - _heldTouchStart.Y;
+            if (hx * hx + hy * hy > HeldTouchSlop * HeldTouchSlop) FlushHeldTouch();
+            return;
+        }
 
         // Recover any pointer samples Windows coalesced between this event and the
         // last one we saw, but throw away samples that are visually redundant
@@ -398,6 +462,13 @@ public sealed partial class PageCanvas
     {
         try { OnPointerReleasedCore(sender, e); }
         catch (Exception ex) { App.LogError(ex, "OnPointerReleased"); }
+    }
+    // Windows cancels a touch it recognises as a palm, or when a pen comes into
+    // range: that contact must leave nothing behind.
+    private void OnPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (_capturedIsTouch && _capturedPointerId == e.Pointer.PointerId) CancelActiveTouchGesture();
+        else OnPointerReleased(sender, e);
     }
     private void OnPointerReleasedCore(object sender, PointerRoutedEventArgs e)
     {
@@ -469,6 +540,7 @@ public sealed partial class PageCanvas
             // region on commit; the shape tool its committed shape's bbox.
             skipFullRedraw = _activeTool is PenTool or HighlighterTool or EraserTool
                              or RectSelectTool or LassoTool or ShapeTool;
+            FlushHeldTouch();
             _activeTool?.OnPointerUp(Context, ToPageSpace(e), PressureOf(e));
             TearDownLiveShapePreview();   // no-op for non-shape tools
             if (wasSelectTool) Context.SelectionChanged?.Invoke();
@@ -478,6 +550,7 @@ public sealed partial class PageCanvas
         // Clear first: ReleasePointerCapture raises PointerCaptureLost, whose
         // handler would otherwise treat this finished gesture as interrupted.
         _capturedPointerId = null;
+        _capturedIsTouch = false;
         _activeTool = null;
         ReleasePointerCapture(e.Pointer);
         if (!skipFullRedraw) _canvas.Invalidate();
@@ -513,6 +586,7 @@ public sealed partial class PageCanvas
             if (_lasering) EndLaser();
             EndSpace(commit: false);
             if (_drag != DragMode.None) EndDrag();
+            _heldTouch.Clear();
             if (_activeTool is { } tool)
             {
                 _activeTool = null;
@@ -522,10 +596,67 @@ public sealed partial class PageCanvas
                 if (wasSelect) Context.SelectionChanged?.Invoke();
             }
             _capturedPointerId = null;
+            _capturedIsTouch = false;
             HideEraserCursor();
             HideLaserDot();
         }
         catch (Exception ex) { App.LogError(ex, "ResetInputState"); }
+    }
+
+    // Discards an in-flight touch gesture without committing ink, shapes, drags,
+    // or tape toggles (used when a second finger starts two-finger navigation).
+    internal void CancelActiveTouchGesture()
+    {
+        try
+        {
+            if (!_capturedIsTouch && _capturedPointerId is null && _activeTool is null) return;
+            bool hadDrag = _drag != DragMode.None;
+            Bbox dragRegion = hadDrag ? (_dragGhost is not null ? _dragGhostBbox : _dragStartBbox) : default;
+
+            if (_panning)
+            {
+                _panning = false;
+                if (_inMomentaryPan)
+                {
+                    _inMomentaryPan = false;
+                    MomentaryToolEnd?.Invoke(this, EventArgs.Empty);
+                }
+            }
+            if (_selectingText)
+            {
+                _selectingText = false;
+                ClearTextSelection();
+            }
+            _tapeGesture = false;
+            _tapeTap = null;
+            _heldTouch.Clear();
+            if (_lasering) EndLaser();
+            EndSpace(commit: false);
+            if (hadDrag)
+            {
+                _drag = DragMode.None;
+                Canvas.SetZIndex(this, 0);
+                _hiddenElementIds = null;
+                TearDownDragGhost();
+                InvalidateSelectionRegion(dragRegion, 0);
+            }
+            if (_activeTool is { } tool)
+            {
+                _activeTool = null;
+                tool.Cancel(Context);
+                TearDownLiveInk();
+                TearDownLiveShapePreview();
+            }
+            // Clear before ReleasePointerCaptures so PointerCaptureLost doesn't
+            // invoke ResetInputState and commit the cancelled stroke.
+            _capturedPointerId = null;
+            _capturedIsTouch = false;
+            ReleasePointerCaptures();
+            Canvas.SetZIndex(this, 0);
+            HideEraserCursor();
+            HideLaserDot();
+        }
+        catch (Exception ex) { App.LogError(ex, "CancelActiveTouchGesture"); }
     }
 
     // Whether a page-space point falls inside the remembered selection area
